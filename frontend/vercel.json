@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://REPLACE_AFTER_BACKEND_DEPLOY.vercel.app/api/$1"
+      "destination": "https://medifind-remind-api.vercel.app/api/$1"
     },
     {
       "source": "/(.*)",
