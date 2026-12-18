@@ -59,6 +59,7 @@ class _AdminShellState extends ConsumerState<AdminShell> {
       titles: titles,
       screens: screens,
       onSignOut: () => ref.read(authProvider.notifier).logout(),
+      mobileSliverTabs: const {0, 1, 2},
     );
   }
 }

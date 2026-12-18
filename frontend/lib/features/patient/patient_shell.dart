@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/clinical_adaptive_shell.dart';
+import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
 import 'patient_caregivers_screen.dart';
 import 'reminders_screen.dart';
@@ -16,6 +18,77 @@ class PatientShell extends ConsumerStatefulWidget {
 
 class _PatientShellState extends ConsumerState<PatientShell> {
   int _tabIndex = 0;
+
+  void _triggerScanRx(bool fromCamera) {
+    setState(() => _tabIndex = 0);
+    final prev = ref.read(patientScanTriggerProvider);
+    final nextSeq = (prev?.seq ?? 0) + 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(patientScanTriggerProvider.notifier).state = (
+        seq: nextSeq,
+        fromCamera: fromCamera,
+      );
+    });
+  }
+
+  void _openScanRxSheet() {
+    final palette = ClinicalPalette.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: palette.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: palette.cardBorder,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              Text(
+                'Scan Prescription',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                  color: palette.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              ListTile(
+                leading: Icon(Icons.camera_alt_rounded, color: palette.primary),
+                title: const Text('Take Prescription Photo'),
+                subtitle: const Text('Uses phone camera or webcam'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _triggerScanRx(true);
+                },
+              ),
+              ListTile(
+                leading:
+                    Icon(Icons.photo_library_rounded, color: palette.primary),
+                title: const Text('Choose from Gallery'),
+                subtitle: const Text('Pick a saved prescription image'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _triggerScanRx(false);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +140,10 @@ class _PatientShellState extends ConsumerState<PatientShell> {
       titles: titles,
       screens: screens,
       onSignOut: () => ref.read(authProvider.notifier).logout(),
+      centerActionIcon: Icons.document_scanner_rounded,
+      centerActionLabel: 'Scan Prescription',
+      onCenterAction: _openScanRxSheet,
+      mobileSliverTabs: const {0, 1, 2},
     );
   }
 }

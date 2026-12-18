@@ -4,6 +4,8 @@ import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/pocket_apothecary_kit.dart';
+import '../auth/auth_provider.dart';
 
 class AdminCatalogueScreen extends ConsumerStatefulWidget {
   const AdminCatalogueScreen({super.key});
@@ -82,17 +84,18 @@ class _AdminCatalogueScreenState extends ConsumerState<AdminCatalogueScreen> {
   @override
   Widget build(BuildContext context) {
     final palette = ClinicalPalette.of(context);
-    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+    final isMobileApp = isAppExperience(context);
+
+    if (isMobileApp) {
+      return _buildMobileAppView(context, palette);
+    }
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: isDesktop ? 0 : 72),
-        child: FloatingActionButton.extended(
-          onPressed: () => _openEditor(),
-          icon: const Icon(Icons.add),
-          label: const Text('Add Medicine'),
-        ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openEditor(),
+        icon: const Icon(Icons.add),
+        label: const Text('Add Medicine'),
       ),
       body: Column(
         children: [
@@ -178,73 +181,190 @@ class _AdminCatalogueScreenState extends ConsumerState<AdminCatalogueScreen> {
                         : RefreshIndicator(
                             onRefresh: _fetch,
                             child: ListView.builder(
-                              padding: EdgeInsets.fromLTRB(
-                                  16, 4, 16, isDesktop ? 88 : 148),
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
                               itemCount: _medicines.length,
-                              itemBuilder: (ctx, i) {
-                                final m = _medicines[i];
-                                return StaggeredEntrance(
-                                  index: i,
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(bottom: 10),
-                                    child: ClinicalBentoCard(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 14, vertical: 8),
-                                      child: ListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        leading: Container(
-                                          width: 42,
-                                          height: 42,
-                                          decoration: BoxDecoration(
-                                            color: palette.mintSurface,
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                          ),
-                                          child: Icon(
-                                            Icons.medication_outlined,
-                                            color: palette.primary,
-                                          ),
-                                        ),
-                                        title: Text(
-                                          '${m['brand_name']} (${m['strength']})',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            color: palette.textPrimary,
-                                          ),
-                                        ),
-                                        subtitle: Text(
-                                          '${m['generic_salt']} • ${m['dosage_form']} • ${m['manufacturer']}',
-                                          style: TextStyle(
-                                            color: palette.textSecondary,
-                                          ),
-                                        ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              tooltip: 'Edit Medicine',
-                                              icon: Icon(Icons.edit_outlined,
-                                                  color: palette.primary),
-                                              onPressed: () => _openEditor(m),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'Delete Medicine',
-                                              icon: Icon(Icons.delete_outline,
-                                                  color: palette.coral),
-                                              onPressed: () => _delete(
-                                                  m['medicine_id'] as int),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
+                              itemBuilder: (ctx, i) => _buildMedicineCard(
+                                  palette, i, _medicines[i]),
                             ),
                           ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildMobileAppView(BuildContext context, ClinicalPalette palette) {
+    final user = ref.watch(authProvider).user;
+
+    return RefreshIndicator(
+      onRefresh: _fetch,
+      child: CustomScrollView(
+        slivers: [
+          PocketHeroSliver(
+            title: 'Catalogue',
+            subtitle: 'Master medicine SKUs & salts',
+            expandedHeight: 186,
+            actions: [
+              IconButton(
+                tooltip: 'Add Medicine',
+                icon: const Icon(Icons.add_circle_outline_rounded,
+                    color: Colors.white),
+                onPressed: () => _openEditor(),
+              ),
+              IconButton(
+                tooltip: 'Toggle Theme',
+                icon: Icon(
+                  palette.isDark
+                      ? Icons.light_mode_rounded
+                      : Icons.dark_mode_rounded,
+                  color: Colors.white,
+                ),
+                onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+              ),
+              IconButton(
+                tooltip: 'Account & Info',
+                icon:
+                    const Icon(Icons.info_outline_rounded, color: Colors.white),
+                onPressed: () => showPocketInfoSheet(
+                  context,
+                  roleLabel: 'Admin Console',
+                  userName: user?.fullName,
+                  onSignOut: () => ref.read(authProvider.notifier).logout(),
+                ),
+              ),
+            ],
+            expandedBody: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withAlpha(32),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: AnimatedCountText(
+                    value: _medicines.length,
+                    suffix: ' SKUs in catalogue',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: CurvedSheetContainer(
+              overlapHero: true,
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 110),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _searchCtrl,
+                          onSubmitted: (_) => _fetch(),
+                          decoration: InputDecoration(
+                            hintText: 'Filter brand, salt, manufacturer...',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.refresh),
+                              onPressed: _fetch,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FloatingActionButton.small(
+                        heroTag: 'admin_add_med_mobile',
+                        onPressed: () => _openEditor(),
+                        child: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (_loading) ...[
+                    const PharmacySkeletonCard(),
+                    const PharmacySkeletonCard(),
+                  ] else if (_error != null)
+                    ErrorView(message: _error!, onRetry: _fetch)
+                  else if (_medicines.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 42),
+                      child: EmptyView(
+                        icon: Icons.medication_outlined,
+                        title: 'No medicines in catalogue',
+                      ),
+                    )
+                  else
+                    ..._medicines.asMap().entries.map(
+                          (e) => _buildMedicineCard(palette, e.key, e.value),
+                        ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMedicineCard(
+      ClinicalPalette palette, int i, Map<String, dynamic> m) {
+    return StaggeredEntrance(
+      index: i,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: ClinicalBentoCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: palette.mintSurface,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                Icons.medication_outlined,
+                color: palette.primary,
+              ),
+            ),
+            title: Text(
+              '${m['brand_name']} (${m['strength']})',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: palette.textPrimary,
+              ),
+            ),
+            subtitle: Text(
+              '${m['generic_salt']} • ${m['dosage_form']} • ${m['manufacturer']}',
+              style: TextStyle(color: palette.textSecondary),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Edit Medicine',
+                  icon: Icon(Icons.edit_outlined, color: palette.primary),
+                  onPressed: () => _openEditor(m),
+                ),
+                IconButton(
+                  tooltip: 'Delete Medicine',
+                  icon: Icon(Icons.delete_outline, color: palette.coral),
+                  onPressed: () => _delete(m['medicine_id'] as int),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

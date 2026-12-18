@@ -8,13 +8,14 @@ class AppConfig {
     defaultValue: '',
   );
 
-  /// Uses --dart-define=API_BASE_URL=... if provided (e.g. for production APK builds).
+  /// Uses --dart-define=API_BASE_URL=... if provided (normalizing trailing '/api').
   /// On Web (kIsWeb), defaults to relative '/api' for same-origin Express or Vercel rewrites.
   /// On Android emulator, uses http://10.0.2.2:5001/api.
   /// On macOS/desktop, uses http://localhost:5001/api.
   static String get apiBaseUrl {
     if (_envApiBaseUrl.isNotEmpty) {
-      return _envApiBaseUrl;
+      final trimmed = _envApiBaseUrl.replaceAll(RegExp(r'/+$'), '');
+      return trimmed.endsWith('/api') ? trimmed : '$trimmed/api';
     }
     if (kIsWeb) {
       return '/api';

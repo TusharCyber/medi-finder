@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/app_config.dart';
 import '../theme/app_theme.dart';
 import 'botanical_motion.dart';
+import 'pocket_apothecary_kit.dart';
 
 class ClinicalNavDestination {
   final IconData icon;
@@ -17,8 +18,8 @@ class ClinicalNavDestination {
 }
 
 /// Responsive role navigation shell:
-/// - Desktop (`>= 900px`): Side Navigation Rail + centered 1200px Bento stage
-/// - Mobile (`< 900px`): Floating frosted 28px pill bottom dock
+/// - Desktop (`>= 900px`): Clinical Bento Side Navigation Rail + centered 1200px stage
+/// - Mobile (`< 900px`): Pocket Apothecary (`SplitActionDock` or frosted pill dock + full-bleed slivers)
 class ClinicalAdaptiveShell extends StatelessWidget {
   final String roleLabel;
   final String? userName;
@@ -29,6 +30,10 @@ class ClinicalAdaptiveShell extends StatelessWidget {
   final List<Widget> screens;
   final VoidCallback onSignOut;
   final List<Widget> extraActions;
+  final IconData? centerActionIcon;
+  final String? centerActionLabel;
+  final VoidCallback? onCenterAction;
+  final Set<int> mobileSliverTabs;
 
   const ClinicalAdaptiveShell({
     super.key,
@@ -41,6 +46,10 @@ class ClinicalAdaptiveShell extends StatelessWidget {
     required this.screens,
     required this.onSignOut,
     this.extraActions = const [],
+    this.centerActionIcon,
+    this.centerActionLabel,
+    this.onCenterAction,
+    this.mobileSliverTabs = const {},
   });
 
   @override
@@ -124,65 +133,85 @@ class ClinicalAdaptiveShell extends StatelessWidget {
           );
         }
 
+        final usesSliverHero = mobileSliverTabs.contains(selectedIndex);
+
         return Scaffold(
-          appBar: AppBar(
-            title: Text(titles[selectedIndex]),
-            actions: [
-              ...extraActions,
-              if (userName != null && userName!.trim().isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: palette.mintSurface,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Text(
-                        userName!.split(' ').first,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: palette.primary,
+          extendBody: true,
+          appBar: usesSliverHero
+              ? null
+              : AppBar(
+                  title: Text(titles[selectedIndex]),
+                  actions: [
+                    ...extraActions,
+                    if (userName != null && userName!.trim().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Center(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => showPocketInfoSheet(
+                              context,
+                              roleLabel: roleLabel,
+                              userName: userName,
+                              onSignOut: onSignOut,
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: palette.mintSurface,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(
+                                '${userName!.split(' ').first} • v${AppConfig.appVersion}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.primary,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
+                    const Padding(
+                      padding: EdgeInsets.only(right: 4),
+                      child: ThemeModeToggleButton(),
+                    ),
+                    IconButton(
+                      tooltip: 'Sign Out',
+                      icon: const Icon(Icons.logout_rounded),
+                      onPressed: onSignOut,
+                    ),
+                  ],
+                ),
+          body: BotanicalTabSwitcher(
+            index: selectedIndex,
+            children: screens,
+          ),
+          bottomNavigationBar: (onCenterAction != null &&
+                  centerActionIcon != null &&
+                  centerActionLabel != null)
+              ? SplitActionDock(
+                  selectedIndex: selectedIndex,
+                  destinations: destinations,
+                  onDestinationSelected: onDestinationSelected,
+                  centerIcon: centerActionIcon!,
+                  centerLabel: centerActionLabel!,
+                  onCenterAction: onCenterAction!,
+                )
+              : SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: _MobileFrostedPillDock(
+                      selectedIndex: selectedIndex,
+                      destinations: destinations,
+                      onDestinationSelected: onDestinationSelected,
+                      disableAnim: disableAnim,
                     ),
                   ),
                 ),
-              const Padding(
-                padding: EdgeInsets.only(right: 4),
-                child: ThemeModeToggleButton(),
-              ),
-              IconButton(
-                tooltip: 'Sign Out',
-                icon: const Icon(Icons.logout_rounded),
-                onPressed: onSignOut,
-              ),
-            ],
-          ),
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1200),
-              child: BotanicalTabSwitcher(
-                index: selectedIndex,
-                children: screens,
-              ),
-            ),
-          ),
-          bottomNavigationBar: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: _MobileFrostedPillDock(
-                selectedIndex: selectedIndex,
-                destinations: destinations,
-                onDestinationSelected: onDestinationSelected,
-                disableAnim: disableAnim,
-              ),
-            ),
-          ),
         );
       },
     );
@@ -222,7 +251,6 @@ class _DesktopSideRail extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Brand Badge
           Row(
             children: [
               Container(
@@ -294,7 +322,6 @@ class _DesktopSideRail extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 20),
-          // Nav Destinations with sliding/animated active capsule
           Expanded(
             child: LayoutBuilder(
               builder: (context, navConstraints) {

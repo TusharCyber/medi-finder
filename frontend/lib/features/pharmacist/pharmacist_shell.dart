@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/clinical_adaptive_shell.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
 import 'billing_screen.dart';
 import 'inventory_screen.dart';
@@ -56,6 +57,77 @@ class _PharmacistShellState extends ConsumerState<PharmacistShell> {
         });
       }
     }
+  }
+
+  void _triggerScanInvoice(bool fromCamera) {
+    setState(() => _tabIndex = 1);
+    final prev = ref.read(pharmacistScanTriggerProvider);
+    final nextSeq = (prev?.seq ?? 0) + 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(pharmacistScanTriggerProvider.notifier).state = (
+        seq: nextSeq,
+        fromCamera: fromCamera,
+      );
+    });
+  }
+
+  void _openScanInvoiceSheet() {
+    final palette = ClinicalPalette.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: palette.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: palette.cardBorder,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              Text(
+                'Scan Purchase Invoice',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                  color: palette.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              ListTile(
+                leading: Icon(Icons.camera_alt_rounded, color: palette.primary),
+                title: const Text('Scan with Camera'),
+                subtitle: const Text('Uses phone camera or webcam'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _triggerScanInvoice(true);
+                },
+              ),
+              ListTile(
+                leading:
+                    Icon(Icons.photo_library_rounded, color: palette.primary),
+                title: const Text('Choose from Gallery'),
+                subtitle: const Text('Pick a saved supplier invoice photo'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _triggerScanInvoice(false);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -245,6 +317,10 @@ class _PharmacistShellState extends ConsumerState<PharmacistShell> {
       titles: titles,
       screens: screens,
       onSignOut: () => ref.read(authProvider.notifier).logout(),
+      centerActionIcon: Icons.qr_code_scanner_rounded,
+      centerActionLabel: 'Scan Invoice',
+      onCenterAction: _openScanInvoiceSheet,
+      mobileSliverTabs: const {0, 1, 2},
     );
   }
 }

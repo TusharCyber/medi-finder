@@ -6,6 +6,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/live_polling_mixin.dart';
+import '../../core/widgets/pocket_apothecary_kit.dart';
+import '../auth/auth_provider.dart';
 
 class PatientRemindersScreen extends ConsumerStatefulWidget {
   final int? patientIdForCaregiver;
@@ -20,6 +22,8 @@ class _PatientRemindersScreenState
     extends ConsumerState<PatientRemindersScreen> with LivePollingMixin {
   final Set<int> _markingTakenIds = {};
   final SuccessBurstController _burstCtrl = SuccessBurstController();
+  int _mobileSubTab = 0; // 0 = Today's Doses, 1 = Home Cabinet
+  String _slotFilter = 'ALL'; // ALL, MORNING, AFTERNOON, NIGHT
 
   @override
   void initState() {
@@ -131,11 +135,50 @@ class _PatientRemindersScreenState
     }
   }
 
+  String _doseSlot(String scheduledIso) {
+    final hhStr = scheduledIso.length >= 13
+        ? scheduledIso.substring(11, 13)
+        : '08';
+    final hh = int.tryParse(hhStr) ?? 8;
+    if (hh >= 4 && hh < 12) return 'MORNING';
+    if (hh >= 12 && hh < 17) return 'AFTERNOON';
+    return 'NIGHT';
+  }
+
+  String _nextDoseSummary(List<Map<String, dynamic>> doses) {
+    for (final d in doses) {
+      if ((d['status'] ?? 'PENDING') == 'PENDING') {
+        final scheduled = (d['scheduled_for'] ?? '').toString();
+        final hhmm =
+            scheduled.length >= 16 ? scheduled.substring(11, 16) : scheduled;
+        return 'Next: ${d['medicine_name']} at $hhmm UTC';
+      }
+    }
+    return doses.isEmpty
+        ? 'Add a medicine to schedule daily doses'
+        : 'Today\'s dose routine is 100% complete';
+  }
+
   @override
   Widget build(BuildContext context) {
     final asyncData =
         ref.watch(patientRemindersProvider(widget.patientIdForCaregiver));
     final palette = ClinicalPalette.of(context);
+    final isMobileApp = isAppExperience(context);
+
+    if (isMobileApp) {
+      return SuccessBurstOverlay(
+        controller: _burstCtrl,
+        child: asyncData.when(
+          loading: () => const SkeletonListView(itemCount: 4),
+          error: (e, _) => ErrorView(
+            message: ref.read(apiClientProvider).normalizeError(e).message,
+            onRetry: () => _fetchAll(showSkeleton: true),
+          ),
+          data: (data) => _buildMobileAppView(context, data, palette),
+        ),
+      );
+    }
 
     return SuccessBurstOverlay(
       controller: _burstCtrl,
@@ -191,6 +234,461 @@ class _PatientRemindersScreenState
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildMobileAppView(
+    BuildContext context,
+    PatientRemindersData data,
+    ClinicalPalette palette,
+  ) {
+    final rawPct = data.adherence['adherence_percent'];
+    final num adherencePct = rawPct is num ? rawPct : 100;
+    final doses = data.doses;
+    final pendingCount =
+        doses.where((d) => (d['status'] ?? 'PENDING') == 'PENDING').length;
+    final user = ref.watch(authProvider).user;
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final isCaregiverView = widget.patientIdForCaregiver != null;
+
+    final filteredDoses = _slotFilter == 'ALL'
+        ? doses
+        : doses
+            .where(
+              (d) => _doseSlot((d['scheduled_for'] ?? '').toString()) == _slotFilter,
+            )
+            .toList();
+
+    Widget buildSlotChip(String value, String label, IconData icon) {
+      final selected = _slotFilter == value;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          selected: selected,
+          onSelected: (_) => setState(() => _slotFilter = value),
+          avatar: Icon(
+            icon,
+            size: 16,
+            color: selected
+                ? (palette.isDark ? const Color(0xFF07211D) : Colors.white)
+                : palette.primary,
+          ),
+          label: Text(label),
+          selectedColor: palette.primary,
+          backgroundColor: palette.card,
+          labelStyle: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            color: selected
+                ? (palette.isDark ? const Color(0xFF07211D) : Colors.white)
+                : palette.textPrimary,
+          ),
+        ),
+      );
+    }
+
+    final sheetBody = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: palette.card,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: palette.cardBorder),
+                ),
+                child: Row(
+                  children: [
+                    _MobileSubTabButton(
+                      label: "Today's Doses",
+                      selected: _mobileSubTab == 0,
+                      onTap: () => setState(() => _mobileSubTab = 0),
+                    ),
+                    _MobileSubTabButton(
+                      label: 'Home Cabinet (${data.medicines.length})',
+                      selected: _mobileSubTab == 1,
+                      onTap: () => setState(() => _mobileSubTab = 1),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FloatingActionButton.small(
+              heroTag: 'mobile_add_med_${widget.patientIdForCaregiver ?? 0}',
+              tooltip: 'Add Medicine',
+              onPressed: _openAddMedicineDialog,
+              child: const Icon(Icons.add_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_mobileSubTab == 0) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                buildSlotChip('ALL', 'All (${doses.length})', Icons.schedule),
+                buildSlotChip(
+                    'MORNING', 'Morning', Icons.wb_sunny_outlined),
+                buildSlotChip(
+                    'AFTERNOON', 'Afternoon', Icons.light_mode_outlined),
+                buildSlotChip(
+                    'NIGHT', 'Night', Icons.nightlight_outlined),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (filteredDoses.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 36),
+              child: EmptyView(
+                icon: Icons.alarm_off_rounded,
+                title: 'No doses in this time slot',
+                subtitle: 'Switch slots above or tap + to add a schedule.',
+              ),
+            )
+          else
+            ...filteredDoses.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final d = entry.value;
+              final logId = d['log_id'] as int;
+              final scheduled = (d['scheduled_for'] ?? '').toString();
+              final hhmm = scheduled.length >= 16
+                  ? scheduled.substring(11, 16)
+                  : scheduled;
+              final status = (d['status'] ?? 'PENDING').toString();
+              final isMarkingTaken = _markingTakenIds.contains(logId);
+              final showFilledCheck = status == 'TAKEN' || isMarkingTaken;
+              final canSwipe = status == 'PENDING' && !isMarkingTaken;
+
+              return StaggeredEntrance(
+                index: idx,
+                child: SwipeToTakeTile(
+                  tileKey: 'swipe_dose_$logId',
+                  canSwipe: canSwipe,
+                  onSwipeTake: () => _markDose(logId, 'TAKEN'),
+                  child: ClinicalBentoCard(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${d['medicine_name']} • $hhmm UTC',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                canSwipe
+                                    ? '${d['dosage_instructions']} • Swipe right to take'
+                                    : '${d['dosage_instructions']}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (canSwipe)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              GestureDetector(
+                                onTap: () => _markDose(logId, 'TAKEN'),
+                                child: Tooltip(
+                                  message: 'Mark Taken',
+                                  child: AnimatedContainer(
+                                    duration: disableAnim
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 220),
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: palette.mintSurface,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: palette.primary,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      Icons.check_rounded,
+                                      size: 20,
+                                      color: palette.primary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Skip',
+                                icon: Icon(
+                                  Icons.cancel_outlined,
+                                  color: palette.coral,
+                                ),
+                                onPressed: () => _markDose(logId, 'SKIPPED'),
+                              ),
+                            ],
+                          )
+                        else if (showFilledCheck)
+                          AnimatedScale(
+                            scale: isMarkingTaken ? 1.15 : 1.0,
+                            duration: disableAnim
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
+                            curve: Curves.easeOutBack,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    palette.primary,
+                                    palette.primaryGradientEnd
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 15,
+                                    color: palette.isDark
+                                        ? const Color(0xFF07211D)
+                                        : Colors.white,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'TAKEN',
+                                    style: TextStyle(
+                                      color: palette.isDark
+                                          ? const Color(0xFF07211D)
+                                          : Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          StatusBadge(status: status),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+        ] else ...[
+          if (data.medicines.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 36),
+              child: EmptyView(
+                icon: Icons.medication_liquid_rounded,
+                title: 'No home medicines tracked',
+                subtitle:
+                    'Tap + to track pill balances, schedules, and expiry dates.',
+              ),
+            )
+          else
+            ...data.medicines.asMap().entries.map((entry) {
+              final i = entry.key;
+              final m = entry.value;
+              final times = List<String>.from(m['schedule_times'] ?? []);
+              final expStr = m['expiry_date']?.toString().split('T').first;
+              final isExpiringSoon = _isWithin30Days(expStr);
+              final stockQty = (m['stock_qty'] as num?)?.toInt() ?? 0;
+              final isLowStock = m['is_low_stock'] == true || stockQty <= 5;
+
+              return StaggeredEntrance(
+                index: i,
+                child: ClinicalBentoCard(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    (m['display_name'] ?? 'Medicine')
+                                        .toString(),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: isLowStock
+                                        ? palette.coral.withAlpha(32)
+                                        : palette.mintSurface,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: AnimatedCountText(
+                                    value: stockQty,
+                                    prefix: isLowStock ? 'Low: ' : '',
+                                    suffix: isLowStock ? ' left' : ' units',
+                                    style: TextStyle(
+                                      color: isLowStock
+                                          ? palette.coral
+                                          : palette.primary,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${m['dosage_instructions']}',
+                              style: TextStyle(color: palette.textSecondary),
+                            ),
+                            if (times.isNotEmpty)
+                              Text(
+                                'Times: ${times.join(', ')} UTC',
+                                style: TextStyle(
+                                    fontSize: 12, color: palette.textSecondary),
+                              ),
+                            if (expStr != null)
+                              Text(
+                                isExpiringSoon
+                                    ? 'Expires: $expStr (Within 30 days!)'
+                                    : 'Expires: $expStr',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: isExpiringSoon
+                                      ? palette.coral
+                                      : palette.textSecondary,
+                                  fontWeight: isExpiringSoon
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.delete_outline,
+                            color: palette.textSecondary),
+                        onPressed: () =>
+                            _deletePatientMed(m['patient_med_id'] as int),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+        ],
+      ],
+    );
+
+    if (isCaregiverView) {
+      return RefreshIndicator(
+        onRefresh: () => _fetchAll(showSkeleton: false),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [palette.primary, palette.primaryGradientEnd],
+                ),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: PulseOrbHero(
+                percent: adherencePct,
+                nextDoseLabel: _nextDoseSummary(doses),
+                pendingDoses: pendingCount,
+                size: 96,
+              ),
+            ),
+            const SizedBox(height: 14),
+            sheetBody,
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => _fetchAll(showSkeleton: false),
+      child: CustomScrollView(
+        slivers: [
+          PocketHeroSliver(
+            title: 'Daily Care',
+            subtitle: 'Adherence & Home Cabinet',
+            expandedHeight: 236,
+            actions: [
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                onPressed: () => _fetchAll(showSkeleton: false),
+              ),
+              IconButton(
+                tooltip: 'Toggle Theme',
+                icon: Icon(
+                  palette.isDark
+                      ? Icons.light_mode_rounded
+                      : Icons.dark_mode_rounded,
+                  color: Colors.white,
+                ),
+                onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+              ),
+              IconButton(
+                tooltip: 'Account & Info',
+                icon:
+                    const Icon(Icons.info_outline_rounded, color: Colors.white),
+                onPressed: () => showPocketInfoSheet(
+                  context,
+                  roleLabel: 'Patient Portal',
+                  userName: user?.fullName,
+                  onSignOut: () => ref.read(authProvider.notifier).logout(),
+                ),
+              ),
+            ],
+            expandedBody: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                PulseOrbHero(
+                  percent: adherencePct,
+                  nextDoseLabel: _nextDoseSummary(doses),
+                  pendingDoses: pendingCount,
+                  size: 102,
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: CurvedSheetContainer(
+              overlapHero: true,
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 110),
+              child: sheetBody,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -575,6 +1073,46 @@ class _PatientRemindersScreenState
     final dt = DateTime.tryParse(isoDate);
     if (dt == null) return false;
     return dt.difference(DateTime.now()).inDays <= 30;
+  }
+}
+
+class _MobileSubTabButton extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _MobileSubTabButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ClinicalPalette.of(context);
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? palette.mintSurface : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? palette.primary : palette.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

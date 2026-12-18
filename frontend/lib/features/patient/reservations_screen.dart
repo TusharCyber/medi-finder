@@ -7,6 +7,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/live_polling_mixin.dart';
+import '../../core/widgets/pocket_apothecary_kit.dart';
+import '../auth/auth_provider.dart';
 
 class PatientReservationsScreen extends ConsumerStatefulWidget {
   const PatientReservationsScreen({super.key});
@@ -85,6 +87,11 @@ class _PatientReservationsScreenState
   Widget build(BuildContext context) {
     final asyncList = ref.watch(patientReservationsProvider);
     final palette = ClinicalPalette.of(context);
+    final isMobileApp = isAppExperience(context);
+
+    if (isMobileApp) {
+      return _buildMobileAppView(context, asyncList, palette);
+    }
 
     return Column(
       children: [
@@ -332,6 +339,285 @@ class _PatientReservationsScreenState
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildMobileAppView(
+    BuildContext context,
+    AsyncValue<List<Map<String, dynamic>>> asyncList,
+    ClinicalPalette palette,
+  ) {
+    final user = ref.watch(authProvider).user;
+    final list = asyncList.valueOrNull ?? const [];
+    final activeCount = list
+        .where((r) => r['status'] == 'PENDING' || r['status'] == 'CONFIRMED')
+        .length;
+    final fulfilledCount = list
+        .where((r) => r['status'] == 'FULFILLED' || r['status'] == 'COMPLETED')
+        .length;
+
+    return RefreshIndicator(
+      onRefresh: _manualRefresh,
+      child: CustomScrollView(
+        slivers: [
+          PocketHeroSliver(
+            title: 'My Holds',
+            subtitle: '2-hour pickup slips • 12s live sync',
+            expandedHeight: 196,
+            actions: [
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                onPressed: _manualRefresh,
+              ),
+              IconButton(
+                tooltip: 'Toggle Theme',
+                icon: Icon(
+                  palette.isDark
+                      ? Icons.light_mode_rounded
+                      : Icons.dark_mode_rounded,
+                  color: Colors.white,
+                ),
+                onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+              ),
+              IconButton(
+                tooltip: 'Account & Info',
+                icon:
+                    const Icon(Icons.info_outline_rounded, color: Colors.white),
+                onPressed: () => showPocketInfoSheet(
+                  context,
+                  roleLabel: 'Patient Portal',
+                  userName: user?.fullName,
+                  onSignOut: () => ref.read(authProvider.notifier).logout(),
+                ),
+              ),
+            ],
+            expandedBody: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Row(
+                  children: [
+                    _MobileHeroBadge(
+                      label: 'Active Holds',
+                      value: activeCount,
+                    ),
+                    const SizedBox(width: 10),
+                    _MobileHeroBadge(
+                      label: 'Fulfilled',
+                      value: fulfilledCount,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: CurvedSheetContainer(
+              overlapHero: true,
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 110),
+              child: asyncList.when(
+                loading: () => const Column(
+                  children: [
+                    PharmacySkeletonCard(),
+                    PharmacySkeletonCard(),
+                  ],
+                ),
+                error: (e, _) => ErrorView(
+                  message:
+                      ref.read(apiClientProvider).normalizeError(e).message,
+                  onRetry: _manualRefresh,
+                ),
+                data: (reservations) {
+                  if (reservations.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 48),
+                      child: EmptyView(
+                        icon: Icons.confirmation_number_outlined,
+                        title: 'No prescription slips yet',
+                        subtitle:
+                            'Reserve available medicines from Search to get a 2-hour pickup slip.',
+                      ),
+                    );
+                  }
+
+                  return Column(
+                    children: reservations.asMap().entries.map((entry) {
+                      final i = entry.key;
+                      final r = entry.value;
+                      final status = (r['status'] ?? '').toString();
+                      final isActive =
+                          status == 'PENDING' || status == 'CONFIRMED';
+                      final isFulfilled =
+                          status == 'FULFILLED' || status == 'COMPLETED';
+
+                      return StaggeredEntrance(
+                        index: i,
+                        child: PharmacyTicketCard(
+                          header: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${r['brand_name']} (${r['strength']})',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 16,
+                                        color: palette.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (isFulfilled)
+                                    FulfilledStampBadge(label: status)
+                                  else
+                                    StatusBadge(
+                                        status: status, showPulse: true),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${r['pharmacy_name']} • ${r['pharmacy_address']}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          footer: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Qty: ${r['quantity']} • Batch: ${r['batch_number']} • ₹${r['unit_price']}/unit',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
+                              if (isFulfilled) ...[
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Icon(Icons.check_circle_rounded,
+                                        size: 15, color: palette.primary),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        'Added to Home Cabinet in Reminders',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              if (isActive) ...[
+                                const SizedBox(height: 10),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: palette.coral.withAlpha(28),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.timer_outlined,
+                                              size: 15, color: palette.coral),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            _formatCountdown(
+                                                r['expires_at'].toString()),
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12,
+                                              color: palette.coral,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    OutlinedButton(
+                                      onPressed: () => _cancelReservation(
+                                          r['reservation_id'] as int),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: palette.coral,
+                                        side: BorderSide(
+                                            color:
+                                                palette.coral.withAlpha(110)),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      child: const Text('Cancel Hold'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MobileHeroBadge extends StatelessWidget {
+  final String label;
+  final int value;
+
+  const _MobileHeroBadge({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withAlpha(32),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withAlpha(45)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedCountText(
+            value: value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
+            ),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/live_polling_mixin.dart';
+import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
 import '../patient/reminders_screen.dart';
 
@@ -95,6 +96,11 @@ class _CaregiverShellState extends ConsumerState<CaregiverShell>
     final user = ref.watch(authProvider).user;
     final asyncDash = ref.watch(caregiverDashboardProvider);
     final palette = ClinicalPalette.of(context);
+    final isMobileApp = isAppExperience(context);
+
+    if (isMobileApp) {
+      return _buildMobileAppView(context, user?.fullName, asyncDash, palette);
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -272,6 +278,268 @@ class _CaregiverShellState extends ConsumerState<CaregiverShell>
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileAppView(
+    BuildContext context,
+    String? caregiverName,
+    AsyncValue<CaregiverDashboardData> asyncDash,
+    ClinicalPalette palette,
+  ) {
+    final dash = asyncDash.valueOrNull;
+    final firstPatient =
+        (dash != null && dash.patients.isNotEmpty) ? dash.patients.first : null;
+    final adherenceMap = firstPatient != null
+        ? Map<String, dynamic>.from(firstPatient['adherence'] ?? const {})
+        : const <String, dynamic>{};
+    final pct = (adherenceMap['adherence_percent'] as num?) ?? 100;
+    final firstPatientName =
+        (firstPatient?['patient_name'] ?? 'Family Heartbeat').toString();
+    final todayDosesCount = firstPatient != null
+        ? List.from(firstPatient['today_doses'] ?? const []).length
+        : 0;
+
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _requestLink,
+        icon: const Icon(Icons.person_add),
+        label: const Text('Link Patient'),
+      ),
+      body: RefreshIndicator(
+        onRefresh: _manualRefresh,
+        child: CustomScrollView(
+          slivers: [
+            PocketHeroSliver(
+              title: 'Family Heartbeat',
+              subtitle: 'Live caregiver care sync • 12s',
+              expandedHeight: 244,
+              actions: [
+                IconButton(
+                  tooltip: 'Refresh',
+                  icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                  onPressed: _manualRefresh,
+                ),
+                IconButton(
+                  tooltip: 'Toggle Theme',
+                  icon: Icon(
+                    palette.isDark
+                        ? Icons.light_mode_rounded
+                        : Icons.dark_mode_rounded,
+                    color: Colors.white,
+                  ),
+                  onPressed: () =>
+                      ref.read(themeModeProvider.notifier).toggle(),
+                ),
+                IconButton(
+                  tooltip: 'Account & Info',
+                  icon: const Icon(Icons.info_outline_rounded,
+                      color: Colors.white),
+                  onPressed: () => showPocketInfoSheet(
+                    context,
+                    roleLabel: 'Caregiver Portal',
+                    userName: caregiverName,
+                    onSignOut: () => ref.read(authProvider.notifier).logout(),
+                  ),
+                ),
+              ],
+              expandedBody: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 54,
+                        height: 54,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withAlpha(36),
+                          border: Border.all(
+                            color: const Color(0xFF2DD4BF),
+                            width: 2.2,
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            firstPatientName.isNotEmpty
+                                ? firstPatientName[0].toUpperCase()
+                                : 'F',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: PulseOrbHero(
+                          percent: pct,
+                          nextDoseLabel: firstPatient != null
+                              ? '$firstPatientName • $todayDosesCount dose(s) today'
+                              : 'Link a patient to monitor adherence & stock',
+                          pendingDoses: todayDosesCount,
+                          size: 86,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: CurvedSheetContainer(
+                overlapHero: true,
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 110),
+                child: asyncDash.when(
+                  loading: () => const Column(
+                    children: [
+                      PharmacySkeletonCard(),
+                      PharmacySkeletonCard(),
+                    ],
+                  ),
+                  error: (e, _) => ErrorView(
+                    message:
+                        ref.read(apiClientProvider).normalizeError(e).message,
+                    onRetry: _manualRefresh,
+                  ),
+                  data: (dash) {
+                    final pendingLinks = dash.links
+                        .where((l) => l['status'] != 'APPROVED')
+                        .toList();
+
+                    if (dash.patients.isEmpty && pendingLinks.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 42),
+                        child: EmptyView(
+                          icon: Icons.favorite_border,
+                          title: 'No linked patients yet',
+                          subtitle:
+                              'Tap "Link Patient" to request access to a patient\'s dose & stock plan.',
+                        ),
+                      );
+                    }
+
+                    final allActiveHolds = <Map<String, dynamic>>[];
+                    for (final p in dash.patients) {
+                      final resList = List<Map<String, dynamic>>.from(
+                        p['active_reservations'] ?? const [],
+                      );
+                      for (final r in resList) {
+                        allActiveHolds.add({
+                          ...r,
+                          'patient_name': p['patient_name'],
+                        });
+                      }
+                    }
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...dash.patients.asMap().entries.map((entry) {
+                          final idx = entry.key;
+                          final p = entry.value;
+                          return StaggeredEntrance(
+                            index: idx,
+                            child: _CaregiverPatientCard(
+                              overview: p,
+                              onOpenPlan: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        CaregiverPatientDetailScreen(
+                                      patientId: p['patient_id'] as int,
+                                      patientName:
+                                          (p['patient_name'] ?? 'Patient')
+                                              .toString(),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          );
+                        }),
+                        if (allActiveHolds.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Active Hold Tickets (${allActiveHolds.length})',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 8),
+                          ...allActiveHolds.map(
+                            (r) => PharmacyTicketCard(
+                              header: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${r['brand_name']} × ${r['quantity']}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: palette.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  StatusBadge(
+                                    status: (r['status'] ?? '').toString(),
+                                    showPulse: true,
+                                  ),
+                                ],
+                              ),
+                              footer: Text(
+                                '${r['patient_name']} • ${r['pharmacy_name']}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (pendingLinks.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Other Link Requests',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 8),
+                          ...pendingLinks.map((l) {
+                            final status = (l['status'] ?? '').toString();
+                            return ClinicalBentoCard(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 8),
+                              child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  (l['patient_name'] ?? 'Patient').toString(),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                subtitle: Text(
+                                  '${l['patient_email'] ?? l['patient_phone'] ?? ''}',
+                                ),
+                                trailing: StatusBadge(
+                                    status: status, showPulse: true),
+                              ),
+                            );
+                          }),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

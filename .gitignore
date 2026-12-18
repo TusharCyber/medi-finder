@@ -16,7 +16,14 @@ backend/.env.*
 backend/*.json
 !backend/package.json
 !backend/package-lock.json
+!backend/vercel.json
 !backend/docs/*.json
+
+# Keystores & compiled APKs
+*.jks
+*.keystore
+key.properties
+*.apk
 
 # Deployment & runtime OCR caches
 .vercel/
@@ -30,6 +37,7 @@ frontend/.flutter-plugins
 frontend/.flutter-plugins-dependencies
 frontend/.packages
 frontend/build/
+frontend/android/build/
 frontend/android/.gradle/
 frontend/android/local.properties
 frontend/android/app/google-services.json

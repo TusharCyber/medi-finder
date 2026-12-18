@@ -5,6 +5,8 @@ import '../../core/providers/role_sync_providers.dart';
 import '../../core/services/ocr_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/botanical_motion.dart';
+import '../../core/widgets/pocket_apothecary_kit.dart';
+import '../auth/auth_provider.dart';
 
 class PharmacistInvoiceScanScreen extends ConsumerStatefulWidget {
   const PharmacistInvoiceScanScreen({super.key});
@@ -201,8 +203,187 @@ class _PharmacistInvoiceScanScreenState
     }
   }
 
-  Widget _buildScanAndMetadataPanel(ClinicalPalette palette) {
+  Widget _buildScanDropzoneCard(ClinicalPalette palette) {
+    return OcrLaserScannerOverlay(
+      active: _scanning,
+      borderRadius: const BorderRadius.all(Radius.circular(20)),
+      child: ClinicalBentoCard(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: palette.mintSurface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: _scanning
+                      ? palette.primary
+                      : palette.primary.withAlpha(55),
+                  width: _scanning ? 1.6 : 1,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Icon(
+                    _scanning
+                        ? Icons.qr_code_scanner_rounded
+                        : Icons.receipt_long_rounded,
+                    size: 36,
+                    color: palette.primary,
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (_scanning) ...[
+                        LivePulseDot(color: palette.primary, size: 7),
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(
+                        child: Text(
+                          _scanning
+                              ? 'Scanning supplier invoice & matching catalogue...'
+                              : 'Dropzone ready • Camera or Gallery',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: palette.primary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_scanning) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        color: palette.primary,
+                        backgroundColor: palette.card,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: GradientActionButton(
+                    onPressed:
+                        _scanning ? null : () => _scanInvoice(fromCamera: true),
+                    icon: const Icon(Icons.camera_alt_rounded),
+                    label: const Text('Scan Invoice'),
+                    loading: _scanning,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _scanning
+                        ? null
+                        : () => _scanInvoice(fromCamera: false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.primary,
+                      side: BorderSide(color: palette.primary, width: 1.4),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('From Gallery'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetadataCard(ClinicalPalette palette) {
     final unmatchedCount = _lines.where((l) => l.medicineId == null).length;
+    return ClinicalBentoCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.storefront_rounded, size: 18, color: palette.primary),
+              const SizedBox(width: 8),
+              Text(
+                'Supplier & Invoice Metadata',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  color: palette.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              if (unmatchedCount > 0)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: palette.coral.withAlpha(30),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$unmatchedCount Unmatched',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: palette.coral,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _supplierCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Supplier Name',
+              prefixIcon: Icon(Icons.local_shipping_outlined),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _invoiceNoCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Invoice Number',
+                    prefixIcon: Icon(Icons.tag_rounded),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _invoiceDateCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Date (YYYY-MM-DD)',
+                    prefixIcon: Icon(Icons.calendar_today_outlined),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScanAndMetadataPanel(ClinicalPalette palette) {
     final totalUnits = _lines.fold<int>(0, (sum, l) => sum + l.quantity);
 
     return Column(
@@ -277,187 +458,14 @@ class _PharmacistInvoiceScanScreenState
           ),
         ),
         const SizedBox(height: 14),
-        OcrLaserScannerOverlay(
-          active: _scanning,
-          borderRadius: const BorderRadius.all(Radius.circular(20)),
-          child: ClinicalBentoCard(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: palette.mintSurface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: _scanning
-                          ? palette.primary
-                          : palette.primary.withAlpha(55),
-                      width: _scanning ? 1.6 : 1,
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(
-                        _scanning
-                            ? Icons.qr_code_scanner_rounded
-                            : Icons.receipt_long_rounded,
-                        size: 36,
-                        color: palette.primary,
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (_scanning) ...[
-                            LivePulseDot(color: palette.primary, size: 7),
-                            const SizedBox(width: 8),
-                          ],
-                          Flexible(
-                            child: Text(
-                              _scanning
-                                  ? 'Scanning supplier invoice & matching catalogue...'
-                                  : 'Dropzone ready • Camera or Gallery',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: palette.primary,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_scanning) ...[
-                        const SizedBox(height: 10),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            color: palette.primary,
-                            backgroundColor: palette.card,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: GradientActionButton(
-                        onPressed: _scanning
-                            ? null
-                            : () => _scanInvoice(fromCamera: true),
-                        icon: const Icon(Icons.camera_alt_rounded),
-                        label: const Text('Scan Invoice'),
-                        loading: _scanning,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _scanning
-                            ? null
-                            : () => _scanInvoice(fromCamera: false),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: palette.primary,
-                          side: BorderSide(color: palette.primary, width: 1.4),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        icon: const Icon(Icons.photo_library_outlined),
-                        label: const Text('From Gallery'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
+        _buildScanDropzoneCard(palette),
         const SizedBox(height: 14),
-        ClinicalBentoCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.storefront_rounded,
-                      size: 18, color: palette.primary),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Supplier & Invoice Metadata',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (unmatchedCount > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: palette.coral.withAlpha(30),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '$unmatchedCount Unmatched',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: palette.coral,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _supplierCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Supplier Name',
-                  prefixIcon: Icon(Icons.local_shipping_outlined),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _invoiceNoCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Invoice Number',
-                        prefixIcon: Icon(Icons.tag_rounded),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _invoiceDateCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Invoice Date (YYYY-MM-DD)',
-                        prefixIcon: Icon(Icons.calendar_today_outlined),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        _buildMetadataCard(palette),
       ],
     );
   }
 
-  Widget _buildReviewTablePanel(ClinicalPalette palette) {
+  Widget _buildReviewLinesList(ClinicalPalette palette) {
     final totalEstimate = _lines.fold<double>(
       0,
       (sum, l) => sum + (l.quantity * l.unitPrice),
@@ -701,6 +709,15 @@ class _PharmacistInvoiceScanScreenState
                   }),
                 ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildReviewTablePanel(ClinicalPalette palette) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildReviewLinesList(palette),
         const SizedBox(height: 14),
         GradientActionButton(
           onPressed: _submitting ? null : _confirmAndSubmit,
@@ -712,45 +729,145 @@ class _PharmacistInvoiceScanScreenState
     );
   }
 
+  Widget _buildMobileAppView(BuildContext context, ClinicalPalette palette) {
+    final user = ref.watch(authProvider).user;
+    final totalUnits = _lines.fold<int>(0, (sum, l) => sum + l.quantity);
+
+    return Stack(
+      children: [
+        CustomScrollView(
+          slivers: [
+            PocketHeroSliver(
+              title: 'Scan Stock',
+              subtitle: 'Shift Radar • Purchase Invoice OCR',
+              expandedHeight: 192,
+              actions: [
+                IconButton(
+                  tooltip: 'Toggle Theme',
+                  icon: Icon(
+                    palette.isDark
+                        ? Icons.light_mode_rounded
+                        : Icons.dark_mode_rounded,
+                    color: Colors.white,
+                  ),
+                  onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+                ),
+                IconButton(
+                  tooltip: 'Account & Info',
+                  icon: const Icon(Icons.info_outline_rounded,
+                      color: Colors.white),
+                  onPressed: () => showPocketInfoSheet(
+                    context,
+                    roleLabel: 'Pharmacy Portal',
+                    userName: user?.fullName,
+                    onSignOut: () => ref.read(authProvider.notifier).logout(),
+                  ),
+                ),
+              ],
+              expandedBody: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _HeroStatPill(
+                        label: 'Catalogue',
+                        value: _catalogue.length,
+                        suffix: ' SKUs',
+                      ),
+                      _HeroStatPill(
+                        label: 'Rows',
+                        value: _lines.length,
+                      ),
+                      _HeroStatPill(
+                        label: 'Units',
+                        value: totalUnits,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: CurvedSheetContainer(
+                overlapHero: true,
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 175),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildScanDropzoneCard(palette),
+                    const SizedBox(height: 12),
+                    _buildMetadataCard(palette),
+                    const SizedBox(height: 12),
+                    _buildReviewLinesList(palette),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 92,
+          child: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: palette.card.withAlpha(242),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: palette.cardBorder),
+              boxShadow: palette.cardShadow,
+            ),
+            child: GradientActionButton(
+              onPressed: _submitting ? null : _confirmAndSubmit,
+              loading: _submitting,
+              borderRadius: 20,
+              icon: const Icon(Icons.check_circle_outline_rounded),
+              label: const Text('Confirm Purchase & Update Stock'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen<({int seq, bool fromCamera})?>(
+      pharmacistScanTriggerProvider,
+      (prev, next) {
+        if (next != null && next.seq != prev?.seq && !_scanning) {
+          _scanInvoice(fromCamera: next.fromCamera);
+        }
+      },
+    );
+
     if (_loadingCatalogue) return const SkeletonListView(itemCount: 3);
     final palette = ClinicalPalette.of(context);
+    final isMobileApp = isAppExperience(context);
 
     return SuccessBurstOverlay(
       controller: _burstCtrl,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isDesktop = constraints.maxWidth >= 900;
-          if (!isDesktop) {
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
-              children: [
-                _buildScanAndMetadataPanel(palette),
-                const SizedBox(height: 16),
-                _buildReviewTablePanel(palette),
-              ],
-            );
-          }
-
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 410,
-                  child: _buildScanAndMetadataPanel(palette),
-                ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: _buildReviewTablePanel(palette),
-                ),
-              ],
+      child: isMobileApp
+          ? _buildMobileAppView(context, palette)
+          : SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 410,
+                    child: _buildScanAndMetadataPanel(palette),
+                  ),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: _buildReviewTablePanel(palette),
+                  ),
+                ],
+              ),
             ),
-          );
-        },
-      ),
     );
   }
 }

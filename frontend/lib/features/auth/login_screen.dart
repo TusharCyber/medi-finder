@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/botanical_motion.dart';
+import '../../core/widgets/pocket_apothecary_kit.dart';
 import 'auth_provider.dart';
 import 'register_screen.dart';
 
@@ -45,60 +47,86 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final auth = ref.watch(authProvider);
     final cs = Theme.of(context).colorScheme;
     final palette = ClinicalPalette.of(context);
+    final isMobileApp = isAppExperience(context);
+
+    if (isMobileApp) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          backgroundColor: palette.background,
+          body: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: _PocketMobileAuthHero(palette: palette),
+              ),
+              SliverToBoxAdapter(
+                child: Transform.translate(
+                  offset: const Offset(0, -24),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: palette.background,
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(32)),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 14),
+                          decoration: BoxDecoration(
+                            color: palette.cardBorder,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        _buildSignInCard(
+                          context,
+                          auth,
+                          cs,
+                          palette,
+                          showCompactBrand: false,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isDesktop = constraints.maxWidth >= 900;
-
-            return Center(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: isDesktop ? 32 : 16,
-                  vertical: 20,
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: isDesktop ? 1080 : 480),
-                  child: isDesktop
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              flex: 6,
-                              child: _HeroPanel(palette: palette),
-                            ),
-                            const SizedBox(width: 28),
-                            Expanded(
-                              flex: 5,
-                              child: _buildSignInCard(
-                                context,
-                                auth,
-                                cs,
-                                palette,
-                                showCompactBrand: false,
-                              ),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _CompactMobileHero(palette: palette),
-                            const SizedBox(height: 16),
-                            _buildSignInCard(
-                              context,
-                              auth,
-                              cs,
-                              palette,
-                              showCompactBrand: false,
-                            ),
-                          ],
-                        ),
-                ),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1080),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    flex: 6,
+                    child: _HeroPanel(palette: palette),
+                  ),
+                  const SizedBox(width: 28),
+                  Expanded(
+                    flex: 5,
+                    child: _buildSignInCard(
+                      context,
+                      auth,
+                      cs,
+                      palette,
+                      showCompactBrand: false,
+                    ),
+                  ),
+                ],
               ),
-            );
-          },
+            ),
+          ),
         ),
       ),
     );
@@ -313,6 +341,85 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 }
 
+class _PocketMobileAuthHero extends StatelessWidget {
+  final ClinicalPalette palette;
+  const _PocketMobileAuthHero({required this.palette});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: palette.isDark
+              ? const [Color(0xFF0A2220), Color(0xFF103A35)]
+              : const [Color(0xFF08423A), Color(0xFF138A7B)],
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 44),
+          child: Row(
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  color: Colors.white.withAlpha(32),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white.withAlpha(55)),
+                ),
+                child: const Icon(
+                  Icons.medication_liquid_rounded,
+                  size: 32,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'MediFind & Remind',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Row(
+                      children: [
+                        LivePulseDot(color: Color(0xFF2DD4BF), size: 6),
+                        SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Pocket Apothecary • Pharmacy & Dose Radar',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HeroPanel extends StatelessWidget {
   final ClinicalPalette palette;
   const _HeroPanel({required this.palette});
@@ -408,61 +515,6 @@ class _HeroPanel extends StatelessWidget {
             subtitle:
                 'Fulfilled holds automatically replenish home pill balances & alerts.',
             palette: palette,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CompactMobileHero extends StatelessWidget {
-  final ClinicalPalette palette;
-  const _CompactMobileHero({required this.palette});
-
-  @override
-  Widget build(BuildContext context) {
-    return AuroraHeaderBanner(
-      padding: const EdgeInsets.all(20),
-      borderRadius: BorderRadius.circular(24),
-      child: Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [palette.primary, palette.primaryGradientEnd],
-              ),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Icon(
-              Icons.local_pharmacy_rounded,
-              size: 28,
-              color: palette.isDark ? const Color(0xFF07211D) : Colors.white,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'MediFind & Remind',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: palette.textPrimary,
-                      ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Local Medicine Availability & Dose Reminders',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: palette.textSecondary,
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),

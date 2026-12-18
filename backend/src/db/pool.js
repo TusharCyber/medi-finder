@@ -13,16 +13,15 @@ function isRemoteDatabaseHost(connStr) {
   }
 }
 
-const useSsl =
-  (process.env.NODE_ENV || env.nodeEnv) === 'production' &&
-  isRemoteDatabaseHost(connectionString);
+const isRemote = isRemoteDatabaseHost(connectionString);
+const useSsl = isRemote || connectionString.includes('sslmode=require');
 
 const pool = new Pool({
   connectionString,
   ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
-  max: 20,
+  max: process.env.VERCEL ? 5 : 20,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
+  connectionTimeoutMillis: 10000,
 });
 
 pool.on('error', (err) => {

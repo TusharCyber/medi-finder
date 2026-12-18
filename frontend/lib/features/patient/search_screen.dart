@@ -8,6 +8,8 @@ import '../../core/services/ocr_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/pocket_apothecary_kit.dart';
+import '../auth/auth_provider.dart';
 import 'widgets/botanical_local_radius_map.dart';
 import 'widgets/botanical_map_detail_card.dart';
 import 'widgets/botanical_world_map.dart';
@@ -477,9 +479,22 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<({int seq, bool fromCamera})?>(
+      patientScanTriggerProvider,
+      (prev, next) {
+        if (next != null && next.seq != prev?.seq && !_loading) {
+          _scanPrescription(fromCamera: next.fromCamera);
+        }
+      },
+    );
+
     final allResults = [..._directResults, ..._genericAlternatives];
     final palette = ClinicalPalette.of(context);
     final disableAnim = MediaQuery.disableAnimationsOf(context);
+
+    if (isAppExperience(context)) {
+      return _buildMobileAppView(allResults, disableAnim, palette);
+    }
 
     return Column(
       children: [
@@ -1142,6 +1157,518 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
     );
   }
 
+  Widget _buildMobileAppView(
+    List<Map<String, dynamic>> allResults,
+    bool disableAnim,
+    ClinicalPalette palette,
+  ) {
+    final user = ref.watch(authProvider).user;
+
+    Widget quickPill({
+      required String label,
+      required IconData icon,
+      required bool active,
+      required VoidCallback onTap,
+    }) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ActionChip(
+          onPressed: onTap,
+          avatar: Icon(
+            icon,
+            size: 16,
+            color: active
+                ? (palette.isDark ? const Color(0xFF07211D) : Colors.white)
+                : palette.primary,
+          ),
+          label: Text(label),
+          backgroundColor: active ? palette.primary : palette.card,
+          side: BorderSide(color: active ? palette.primary : palette.cardBorder),
+          labelStyle: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: active
+                ? (palette.isDark ? const Color(0xFF07211D) : Colors.white)
+                : palette.textPrimary,
+          ),
+        ),
+      );
+    }
+
+    Widget searchBarRow() {
+      return Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _queryCtrl,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _searchText(),
+              decoration: InputDecoration(
+                hintText: 'Search medicine or salt...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: IconButton(
+                  tooltip: 'Scan Prescription',
+                  icon: const Icon(Icons.document_scanner_outlined),
+                  onPressed: _showScanOptions,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          GradientActionButton(
+            onPressed: _loading ? null : _searchText,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+            label: const Text('Go'),
+          ),
+        ],
+      );
+    }
+
+    Widget quickFilterStrip() {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            quickPill(
+              label: _mapMode ? 'List View' : 'Map View',
+              icon: _mapMode ? Icons.list_rounded : Icons.map_rounded,
+              active: _mapMode,
+              onTap: () {
+                final nextMap = !_mapMode;
+                setState(() => _mapMode = nextMap);
+                if (nextMap &&
+                    (_worldHubs.isEmpty ||
+                        _worldLoadedQuery != _queryCtrl.text.trim())) {
+                  _fetchWorldHubs();
+                }
+              },
+            ),
+            quickPill(
+              label: 'Bulk (100)',
+              icon: Icons.playlist_add_check_rounded,
+              active: _isBulkMode,
+              onTap: _openBulkSearchModal,
+            ),
+            quickPill(
+              label: 'Scan Rx',
+              icon: Icons.document_scanner_outlined,
+              active: false,
+              onTap: _showScanOptions,
+            ),
+            for (final km in const [2.0, 5.0, 10.0, 25.0])
+              quickPill(
+                label: '${km.round()} km',
+                icon: Icons.radar_rounded,
+                active: (_radiusKm - km).abs() < 0.5,
+                onTap: () {
+                  setState(() => _radiusKm = km);
+                  if (_hasSearched &&
+                      !_isBulkMode &&
+                      _queryCtrl.text.trim().isNotEmpty) {
+                    _searchText(showLoading: false);
+                  }
+                },
+              ),
+          ],
+        ),
+      );
+    }
+
+    if (_mapMode) {
+      return Column(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: palette.isDark
+                    ? const [Color(0xFF0A2220), Color(0xFF0F3531)]
+                    : const [Color(0xFF08423A), Color(0xFF138A7B)],
+              ),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Pharmacy Radar',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Toggle Theme',
+                          icon: Icon(
+                            palette.isDark
+                                ? Icons.light_mode_rounded
+                                : Icons.dark_mode_rounded,
+                            color: Colors.white,
+                          ),
+                          onPressed: () =>
+                              ref.read(themeModeProvider.notifier).toggle(),
+                        ),
+                        IconButton(
+                          tooltip: 'Account & Info',
+                          icon: const Icon(Icons.info_outline_rounded,
+                              color: Colors.white),
+                          onPressed: () => showPocketInfoSheet(
+                            context,
+                            roleLabel: 'Patient Portal',
+                            userName: user?.fullName,
+                            onSignOut: () =>
+                                ref.read(authProvider.notifier).logout(),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    searchBarRow(),
+                    const SizedBox(height: 8),
+                    quickFilterStrip(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 76),
+              child: _buildDualModeMap(allResults, disableAnim, palette),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return CustomScrollView(
+      slivers: [
+        PocketHeroSliver(
+          title: 'Find Meds',
+          subtitle: 'Live pharmacy stock & 2-hour pickup holds',
+          expandedHeight: 190,
+          actions: [
+            IconButton(
+              tooltip: 'Toggle Theme',
+              icon: Icon(
+                palette.isDark
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_rounded,
+                color: Colors.white,
+              ),
+              onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+            ),
+            IconButton(
+              tooltip: 'Account & Info',
+              icon: const Icon(Icons.info_outline_rounded, color: Colors.white),
+              onPressed: () => showPocketInfoSheet(
+                context,
+                roleLabel: 'Patient Portal',
+                userName: user?.fullName,
+                onSignOut: () => ref.read(authProvider.notifier).logout(),
+              ),
+            ),
+          ],
+          expandedBody: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Row(
+                children: [
+                  _SearchHeroStat(label: 'Direct', value: _directResults.length),
+                  const SizedBox(width: 8),
+                  _SearchHeroStat(
+                      label: 'Generics', value: _genericAlternatives.length),
+                  const SizedBox(width: 8),
+                  _SearchHeroStat(
+                    label: 'km',
+                    value: _radiusKm.round(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: CurvedSheetContainer(
+            overlapHero: true,
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 110),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                searchBarRow(),
+                const SizedBox(height: 10),
+                quickFilterStrip(),
+                if (_location?.notice != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      LivePulseDot(color: palette.primary, size: 5),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _location!.notice!,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: palette.textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                if (_loading) ...[
+                  if (_isBulkMode)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        children: [
+                          LivePulseDot(color: palette.primary, size: 7),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Scanning ${_lastBulkQueries.length} medicines nearby...',
+                              style: TextStyle(
+                                color: palette.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const PharmacySkeletonCard(),
+                  const PharmacySkeletonCard(),
+                  const PharmacySkeletonCard(),
+                ] else if (_error != null)
+                  ErrorView(
+                    message: _error!,
+                    onRetry: _isBulkMode
+                        ? () => _runBulkSearch(_lastBulkQueries)
+                        : _searchText,
+                  )
+                else if (_isBulkMode && _bulkResult != null)
+                  _buildBulkResultsColumn(palette)
+                else if (!_hasSearched)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: EmptyView(
+                      icon: Icons.medication_outlined,
+                      title: 'Search nearby medicines',
+                      subtitle:
+                          'Search by brand/salt, tap the center Scan Rx button, or use Bulk (100).',
+                      action: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _showScanOptions,
+                            icon:
+                                const Icon(Icons.document_scanner_outlined),
+                            label: const Text('Scan Prescription'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _openBulkSearchModal,
+                            icon: const Icon(Icons.playlist_add_check_rounded),
+                            label: const Text('Bulk Search (100)'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (allResults.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: EmptyView(
+                      icon: Icons.location_off_outlined,
+                      title: 'No matching stock nearby',
+                      subtitle:
+                          'Try expanding the km chip above, switching to Map View, or searching by generic salt.',
+                    ),
+                  )
+                else ...[
+                  if (_directResults.isNotEmpty) ...[
+                    Text(
+                      'Matching Pharmacies (${_directResults.length})',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    ...List.generate(
+                      _directResults.length,
+                      (idx) => StaggeredEntrance(
+                        index: idx,
+                        child: _ResultCard(
+                          item: _directResults[idx],
+                          isGenericAlt: false,
+                          onReserve: () => _reserveItem(_directResults[idx]),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_genericAlternatives.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      'Generic Alternatives (${_genericAlternatives.length})',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    ...List.generate(
+                      _genericAlternatives.length,
+                      (idx) => StaggeredEntrance(
+                        index: _directResults.length + idx,
+                        child: _ResultCard(
+                          item: _genericAlternatives[idx],
+                          isGenericAlt: true,
+                          onReserve: () =>
+                              _reserveItem(_genericAlternatives[idx]),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBulkResultsColumn(ClinicalPalette palette) {
+    final requestedCount = (_bulkResult?['requestedCount'] ?? 0) as int;
+    final pharmacies =
+        List<Map<String, dynamic>>.from(_bulkResult?['pharmacies'] ?? []);
+    final itemSummary =
+        List<Map<String, dynamic>>.from(_bulkResult?['itemSummary'] ?? []);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Bulk Search ($requestedCount)',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: palette.primary,
+                    ),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _openBulkSearchModal,
+              icon: const Icon(Icons.edit_outlined, size: 17),
+              label: const Text('Edit'),
+            ),
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  _isBulkMode = false;
+                  _hasSearched = false;
+                  _bulkResult = null;
+                });
+              },
+              child: const Text('Reset'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (pharmacies.isEmpty)
+          ClinicalBentoCard(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                Icon(Icons.storefront_outlined, size: 38, color: palette.coral),
+                const SizedBox(height: 8),
+                const Text(
+                  'No nearby approved pharmacies stock items from your list.',
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          )
+        else
+          ...List.generate(pharmacies.length, (idx) {
+            final p = pharmacies[idx];
+            final pharmacyId = p['pharmacyId'] as int;
+            return StaggeredEntrance(
+              index: idx,
+              child: _BulkPharmacyCard(
+                pharmacy: p,
+                requestedCount: requestedCount,
+                isReserving: _reservingPharmacyId == pharmacyId,
+                onReserveAll: () => _reserveBulkAvailableItems(p),
+              ),
+            );
+          }),
+        const SizedBox(height: 14),
+        Text(
+          'Medicine-by-Medicine Availability',
+          style: Theme.of(context)
+              .textTheme
+              .titleMedium
+              ?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        ClinicalBentoCard(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            children: itemSummary.map((item) {
+              final found = item['found'] == true;
+              return ListTile(
+                dense: true,
+                leading: Icon(
+                  found ? Icons.check_circle : Icons.error_outline,
+                  color: found ? palette.primary : palette.coral,
+                ),
+                title: Text(
+                  (item['query'] ?? '').toString(),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: found
+                    ? Text(
+                        'Best at ${item['bestPharmacyName']} (${item['matchingPharmacyCount']} hubs)',
+                      )
+                    : const Text('Not stocked within radius'),
+                trailing: found
+                    ? Text(
+                        '₹${item['lowestPrice']}',
+                        style: TextStyle(
+                          color: palette.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      )
+                    : Text(
+                        'Out',
+                        style: TextStyle(
+                          color: palette.coral,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildListView() {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -1190,6 +1717,47 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _SearchHeroStat extends StatelessWidget {
+  final String label;
+  final int value;
+
+  const _SearchHeroStat({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withAlpha(32),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withAlpha(45)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedCountText(
+            value: value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

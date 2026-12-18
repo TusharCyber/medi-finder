@@ -7,6 +7,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/live_polling_mixin.dart';
+import '../../core/widgets/pocket_apothecary_kit.dart';
+import '../auth/auth_provider.dart';
 
 class PharmacistReservationsScreen extends ConsumerStatefulWidget {
   const PharmacistReservationsScreen({super.key});
@@ -110,7 +112,7 @@ class _PharmacistReservationsScreenState
   Widget build(BuildContext context) {
     final asyncList = ref.watch(pharmacistReservationsProvider);
     final palette = ClinicalPalette.of(context);
-    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+    final isMobileApp = isAppExperience(context);
 
     return SuccessBurstOverlay(
       controller: _burstCtrl,
@@ -121,6 +123,10 @@ class _PharmacistReservationsScreenState
           onRetry: _manualRefresh,
         ),
         data: (reservations) {
+          if (isMobileApp) {
+            return _buildMobileAppView(context, reservations, palette);
+          }
+
           final pendingCount =
               reservations.where((r) => r['status'] == 'PENDING').length;
           final confirmedCount =
@@ -133,7 +139,7 @@ class _PharmacistReservationsScreenState
           return RefreshIndicator(
             onRefresh: _manualRefresh,
             child: ListView(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, isDesktop ? 32 : 112),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
               children: [
                 AuroraHeaderBanner(
                   padding: const EdgeInsets.all(18),
@@ -303,6 +309,213 @@ class _PharmacistReservationsScreenState
       ),
     );
   }
+
+  Widget _buildMobileAppView(
+    BuildContext context,
+    List<Map<String, dynamic>> reservations,
+    ClinicalPalette palette,
+  ) {
+    final user = ref.watch(authProvider).user;
+    final pendingCount =
+        reservations.where((r) => r['status'] == 'PENDING').length;
+    final confirmedCount =
+        reservations.where((r) => r['status'] == 'CONFIRMED').length;
+    final fulfilledCount = reservations
+        .where((r) => r['status'] == 'FULFILLED' || r['status'] == 'COMPLETED')
+        .length;
+
+    return RefreshIndicator(
+      onRefresh: _manualRefresh,
+      child: CustomScrollView(
+        slivers: [
+          PocketHeroSliver(
+            title: 'Incoming Holds',
+            subtitle: 'Handover slips • 12s live sync',
+            expandedHeight: 196,
+            actions: [
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                onPressed: _manualRefresh,
+              ),
+              IconButton(
+                tooltip: 'Toggle Theme',
+                icon: Icon(
+                  palette.isDark
+                      ? Icons.light_mode_rounded
+                      : Icons.dark_mode_rounded,
+                  color: Colors.white,
+                ),
+                onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+              ),
+              IconButton(
+                tooltip: 'Account & Info',
+                icon:
+                    const Icon(Icons.info_outline_rounded, color: Colors.white),
+                onPressed: () => showPocketInfoSheet(
+                  context,
+                  roleLabel: 'Pharmacy Portal',
+                  userName: user?.fullName,
+                  onSignOut: () => ref.read(authProvider.notifier).logout(),
+                ),
+              ),
+            ],
+            expandedBody: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _ReservationStatPill(
+                        label: 'Pending', value: pendingCount),
+                    _ReservationStatPill(
+                        label: 'Confirmed', value: confirmedCount),
+                    _ReservationStatPill(
+                        label: 'Fulfilled', value: fulfilledCount),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: CurvedSheetContainer(
+              overlapHero: true,
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 118),
+              child: reservations.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 48),
+                      child: EmptyView(
+                        icon: Icons.inbox_outlined,
+                        title: 'No reservation requests',
+                        subtitle:
+                            'Incoming 2-hour patient handover slips will appear here.',
+                      ),
+                    )
+                  : Column(
+                      children: reservations.asMap().entries.map((entry) {
+                        final i = entry.key;
+                        final r = entry.value;
+                        final status = (r['status'] ?? '').toString();
+                        final id = r['reservation_id'] as int;
+                        final isFulfilled =
+                            status == 'FULFILLED' || status == 'COMPLETED';
+
+                        return StaggeredEntrance(
+                          index: i,
+                          child: PharmacyTicketCard(
+                            header: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${r['brand_name']} (${r['strength']}) × ${r['quantity']}',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 16,
+                                          color: palette.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    if (isFulfilled)
+                                      FulfilledStampBadge(label: status)
+                                    else
+                                      StatusBadge(
+                                          status: status, showPulse: true),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Patient: ${r['patient_name']} (${r['patient_phone'] ?? r['patient_email'] ?? ''})',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: palette.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            footer: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Batch: ${r['batch_number']} • ₹${r['unit_price']}/unit',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                                if (status == 'PENDING') ...[
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      OutlinedButton(
+                                        onPressed: () => _action(id, 'reject'),
+                                        child: const Text('Reject'),
+                                      ),
+                                      FilledButton.tonal(
+                                        onPressed: () =>
+                                            _action(id, 'confirm'),
+                                        child: const Text('Confirm'),
+                                      ),
+                                      GradientActionButton(
+                                        onPressed: () =>
+                                            _action(id, 'fulfill'),
+                                        icon: const Icon(
+                                            Icons.check_circle_outline),
+                                        label: const Text('Fulfill'),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 14, vertical: 10),
+                                      ),
+                                    ],
+                                  ),
+                                ] else if (status == 'CONFIRMED') ...[
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      OutlinedButton(
+                                        onPressed: () => _action(id, 'reject'),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      FilledButton.tonalIcon(
+                                        onPressed: () =>
+                                            _action(id, 'fulfill'),
+                                        icon: const Icon(
+                                            Icons.check_circle_outline,
+                                            size: 17),
+                                        label: const Text('Fulfill'),
+                                      ),
+                                      GradientActionButton(
+                                        onPressed: () => _billReservation(id),
+                                        icon: const Icon(Icons.receipt_long),
+                                        label: const Text('Bill & Complete'),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 14, vertical: 10),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ReservationStatPill extends StatelessWidget {
@@ -314,7 +527,7 @@ class _ReservationStatPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         color: Colors.white.withAlpha(30),
         borderRadius: BorderRadius.circular(14),
@@ -328,15 +541,15 @@ class _ReservationStatPill extends StatelessWidget {
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w800,
-              fontSize: 16,
+              fontSize: 15,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Text(
             label,
             style: const TextStyle(
               color: Colors.white70,
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
             ),
           ),
