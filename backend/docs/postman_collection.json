@@ -1,0 +1,162 @@
+{
+  "info": {
+    "name": "MediFind & Remind API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Complete REST collection for Local Medicine Availability and Reminder App"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5001/api" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login (Patient)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"identifier\":\"patient@medifind.local\",\"password\":\"Password123!\"}"
+            }
+          }
+        },
+        {
+          "name": "Login (Pharmacist)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"identifier\":\"pharmacist@medifind.local\",\"password\":\"Password123!\"}"
+            }
+          }
+        },
+        {
+          "name": "Login (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"identifier\":\"admin@medifind.local\",\"password\":\"Password123!\"}"
+            }
+          }
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Patient Search & Reservations",
+      "item": [
+        {
+          "name": "Search Nearby Medicine",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/search?q=Dolo&lat=12.9716&lng=77.5946&radius_km=10"
+          }
+        },
+        {
+          "name": "Create 2-Hour Reservation",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/reservations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"inventory_id\":1,\"quantity\":1}"
+            }
+          }
+        },
+        {
+          "name": "My Reservations",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/reservations/mine"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pharmacist Inventory & Billing",
+      "item": [
+        {
+          "name": "List Inventory",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/inventory"
+          }
+        },
+        {
+          "name": "Confirm Purchase Invoice",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/inventory/purchase",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"supplier_name\":\"Apex Pharma\",\"invoice_number\":\"APX-2026-10\",\"invoice_date\":\"2026-12-14\",\"items\":[{\"medicine_id\":1,\"batch_number\":\"B-900\",\"expiry_date\":\"2027-12-31\",\"quantity\":20,\"unit_price\":32.0}]}"
+            }
+          }
+        },
+        {
+          "name": "Create Bill (Idempotent)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/bills",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"idempotency_key\":\"bill-demo-uuid-001\",\"items\":[{\"inventory_id\":1,\"quantity\":1}]}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reminders & Admin",
+      "item": [
+        {
+          "name": "Get Today's Doses",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/reminders/doses"
+          }
+        },
+        {
+          "name": "Admin Reports",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/admin/reports"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,369 @@
+openapi: 3.0.3
+info:
+  title: MediFind & Remind API
+  version: 1.0.0
+  description: Local Medicine Availability, 2-Hour Reservation, Billing, OCR Purchase Stocking, and Dose/Expiry Reminder API
+servers:
+  - url: http://localhost:5001/api
+    description: Local Development Server
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: Service healthy
+  /auth/register:
+    post:
+      summary: Register PATIENT, CAREGIVER, or PHARMACIST with email or phone
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, password]
+              properties:
+                full_name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                password: { type: string, minLength: 6 }
+                role: { type: string, enum: [PATIENT, CAREGIVER, PHARMACIST] }
+      responses:
+        '201': { description: Registered and JWT returned }
+        '403': { description: Public ADMIN registration denied }
+  /auth/login:
+    post:
+      summary: Login with email/phone and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                identifier: { type: string }
+                password: { type: string }
+      responses:
+        '200': { description: Authenticated JWT returned }
+        '401': { description: Invalid credentials }
+  /auth/me:
+    get:
+      summary: Current authenticated user profile
+      responses:
+        '200': { description: User profile and pharmacy if PHARMACIST }
+  /auth/fcm-token:
+    put:
+      summary: Save Firebase Cloud Messaging device token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fcm_token]
+              properties:
+                fcm_token: { type: string }
+      responses:
+        '200': { description: FCM token updated }
+  /caregivers/links:
+    get:
+      summary: List caregiver links for PATIENT or CAREGIVER
+      responses:
+        '200': { description: List of links }
+    post:
+      summary: Caregiver requests link to a patient by email or phone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [patient_identifier]
+              properties:
+                patient_identifier: { type: string }
+      responses:
+        '201': { description: Pending caregiver link created }
+  /caregivers/links/{linkId}:
+    patch:
+      summary: Patient approves or rejects a caregiver link
+      parameters:
+        - in: path
+          name: linkId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [APPROVED, REJECTED] }
+      responses:
+        '200': { description: Link updated }
+    delete:
+      summary: Delete a caregiver link
+      parameters:
+        - in: path
+          name: linkId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Link removed }
+  /pharmacies:
+    post:
+      summary: Pharmacist registers pharmacy (starts PENDING)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pharmacy_name, license_number, address, latitude, longitude]
+              properties:
+                pharmacy_name: { type: string }
+                license_number: { type: string }
+                address: { type: string }
+                latitude: { type: number }
+                longitude: { type: number }
+                phone: { type: string }
+      responses:
+        '201': { description: Pharmacy created }
+  /pharmacies/mine:
+    get:
+      summary: Pharmacist views own pharmacy
+      responses:
+        '200': { description: Own pharmacy details }
+    put:
+      summary: Pharmacist updates own pharmacy
+      responses:
+        '200': { description: Pharmacy updated }
+  /medicines:
+    get:
+      summary: List or search medicine catalogue
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+      responses:
+        '200': { description: Medicine list }
+    post:
+      summary: Admin creates medicine
+      responses:
+        '201': { description: Medicine created }
+  /medicines/bulk-search:
+    post:
+      summary: Bulk search up to 100 medicines across nearby approved pharmacies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [medicines]
+              properties:
+                medicines:
+                  type: array
+                  maxItems: 100
+                  items: { type: string }
+                lat: { type: number }
+                lng: { type: number }
+                radiusKm: { type: number }
+      responses:
+        '200': { description: Ranked pharmacy matches and per-medicine summary }
+        '400': { description: Empty or exceeds 100 medicines }
+  /medicines/{medicineId}:
+    put:
+      summary: Admin updates medicine
+      parameters:
+        - in: path
+          name: medicineId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Medicine updated }
+    delete:
+      summary: Admin deletes medicine
+      parameters:
+        - in: path
+          name: medicineId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Medicine deleted }
+  /inventory:
+    get:
+      summary: Pharmacist lists own batch inventory
+      responses:
+        '200': { description: Inventory batches }
+  /inventory/{inventoryId}:
+    patch:
+      summary: Pharmacist updates price, availability, or expiry
+      parameters:
+        - in: path
+          name: inventoryId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Inventory batch updated }
+  /inventory/purchase:
+    post:
+      summary: Pharmacist confirms OCR supplier invoice (ACID stock increase + duplicate invoice guard)
+      responses:
+        '201': { description: Invoice saved and inventory incremented }
+        '409': { description: Duplicate invoice rejected }
+  /inventory/refill:
+    post:
+      summary: Pharmacist manual refill fallback
+      responses:
+        '201': { description: Stock refilled }
+  /search:
+    get:
+      summary: Patient searches nearby approved pharmacies and generic alternatives
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string }
+        - in: query
+          name: lat
+          required: true
+          schema: { type: number }
+        - in: query
+          name: lng
+          required: true
+          schema: { type: number }
+        - in: query
+          name: radius_km
+          schema: { type: number, default: 10 }
+      responses:
+        '200': { description: Nearby matches and generic alternatives sorted by distance }
+  /search/prescription:
+    post:
+      summary: Batch search for OCR-extracted prescription medicine names
+      responses:
+        '200': { description: Grouped availability results }
+  /reservations:
+    post:
+      summary: Patient creates a 2-hour reservation
+      responses:
+        '201': { description: Reservation hold created }
+        '409': { description: Insufficient available stock }
+  /reservations/mine:
+    get:
+      summary: Patient lists own reservations
+      responses:
+        '200': { description: Patient reservations }
+  /reservations/{reservationId}/cancel:
+    post:
+      summary: Patient cancels reservation and releases stock
+      parameters:
+        - in: path
+          name: reservationId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Reservation cancelled }
+  /reservations/pharmacy:
+    get:
+      summary: Pharmacist lists pharmacy reservations
+      responses:
+        '200': { description: Pharmacy reservations }
+  /reservations/{reservationId}/confirm:
+    post:
+      summary: Pharmacist confirms pending reservation
+      parameters:
+        - in: path
+          name: reservationId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Reservation confirmed }
+  /reservations/{reservationId}/reject:
+    post:
+      summary: Pharmacist rejects reservation and releases hold
+      parameters:
+        - in: path
+          name: reservationId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Reservation rejected }
+  /bills:
+    get:
+      summary: Pharmacist sales history
+      responses:
+        '200': { description: Bills list }
+    post:
+      summary: Pharmacist generates bill with idempotency_key and automatic stock deduction
+      responses:
+        '201': { description: Bill created }
+        '200': { description: Idempotent replay of existing bill }
+  /bills/transactions:
+    get:
+      summary: Pharmacist stock transaction ledger
+      responses:
+        '200': { description: Stock transactions }
+  /reminders/medicines:
+    get:
+      summary: List home medicines and expiry dates
+      responses:
+        '200': { description: Patient medicines }
+    post:
+      summary: Add home medicine schedule and expiry
+      responses:
+        '201': { description: Patient medicine added }
+  /reminders/doses:
+    get:
+      summary: List scheduled doses for date
+      responses:
+        '200': { description: Dose logs }
+  /reminders/doses/{logId}:
+    patch:
+      summary: Mark dose TAKEN or SKIPPED
+      parameters:
+        - in: path
+          name: logId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Dose updated }
+  /reminders/adherence:
+    get:
+      summary: Adherence summary
+      responses:
+        '200': { description: Adherence metrics }
+  /admin/pharmacies:
+    get:
+      summary: Admin lists pharmacies
+      responses:
+        '200': { description: Pharmacies list }
+  /admin/pharmacies/{pharmacyId}/verify:
+    patch:
+      summary: Admin approves or rejects pharmacy
+      parameters:
+        - in: path
+          name: pharmacyId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Pharmacy verification status updated }
+  /admin/reports:
+    get:
+      summary: Admin dashboard reports
+      responses:
+        '200': { description: Aggregated platform reports }

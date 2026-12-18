@@ -1,0 +1,250 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_client.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/botanical_motion.dart';
+import '../../core/widgets/clinical_adaptive_shell.dart';
+import '../../core/widgets/common_widgets.dart';
+import '../auth/auth_provider.dart';
+import 'billing_screen.dart';
+import 'inventory_screen.dart';
+import 'invoice_scan_screen.dart';
+import 'pharmacist_reservations_screen.dart';
+import 'register_pharmacy_screen.dart';
+
+class PharmacistShell extends ConsumerStatefulWidget {
+  const PharmacistShell({super.key});
+
+  @override
+  ConsumerState<PharmacistShell> createState() => _PharmacistShellState();
+}
+
+class _PharmacistShellState extends ConsumerState<PharmacistShell> {
+  bool _checkingPharmacy = true;
+  Map<String, dynamic>? _pharmacy;
+  String? _error;
+  int _tabIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkPharmacy();
+  }
+
+  Future<void> _checkPharmacy() async {
+    setState(() {
+      _checkingPharmacy = true;
+      _error = null;
+    });
+    try {
+      final res = await ref.read(apiClientProvider).dio.get('/pharmacies/mine');
+      setState(() {
+        _pharmacy = Map<String, dynamic>.from(res.data['pharmacy'] as Map);
+        _checkingPharmacy = false;
+      });
+    } catch (e) {
+      final err = ref.read(apiClientProvider).normalizeError(e);
+      if (err.statusCode == 404) {
+        setState(() {
+          _pharmacy = null;
+          _checkingPharmacy = false;
+        });
+      } else {
+        setState(() {
+          _error = err.message;
+          _checkingPharmacy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = ref.watch(authProvider).user;
+    final palette = ClinicalPalette.of(context);
+
+    if (_checkingPharmacy) {
+      return const Scaffold(
+        body: SkeletonListView(itemCount: 3),
+      );
+    }
+
+    if (_error != null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Pharmacy Portal'),
+          actions: [
+            const Padding(
+              padding: EdgeInsets.only(right: 6),
+              child: ThemeModeToggleButton(),
+            ),
+            IconButton(
+              icon: const Icon(Icons.logout_rounded),
+              onPressed: () => ref.read(authProvider.notifier).logout(),
+            ),
+          ],
+        ),
+        body: ErrorView(message: _error!, onRetry: _checkPharmacy),
+      );
+    }
+
+    if (_pharmacy == null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Register Your Pharmacy'),
+          actions: [
+            const Padding(
+              padding: EdgeInsets.only(right: 6),
+              child: ThemeModeToggleButton(),
+            ),
+            IconButton(
+              tooltip: 'Sign Out',
+              icon: const Icon(Icons.logout_rounded),
+              onPressed: () => ref.read(authProvider.notifier).logout(),
+            ),
+          ],
+        ),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: RegisterPharmacyScreen(onRegistered: _checkPharmacy),
+          ),
+        ),
+      );
+    }
+
+    final status = (_pharmacy!['verification_status'] ?? 'PENDING').toString();
+    if (status != 'APPROVED') {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Pharmacy Verification'),
+          actions: [
+            const Padding(
+              padding: EdgeInsets.only(right: 6),
+              child: ThemeModeToggleButton(),
+            ),
+            IconButton(
+              tooltip: 'Sign Out',
+              icon: const Icon(Icons.logout_rounded),
+              onPressed: () => ref.read(authProvider.notifier).logout(),
+            ),
+          ],
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: ClinicalBentoCard(
+                padding: const EdgeInsets.all(28),
+                borderRadius: 24,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        color: status == 'REJECTED'
+                            ? Colors.red.withAlpha(32)
+                            : palette.coral.withAlpha(32),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        status == 'REJECTED'
+                            ? Icons.cancel_outlined
+                            : Icons.verified_user_outlined,
+                        size: 36,
+                        color: status == 'REJECTED'
+                            ? Colors.red.shade400
+                            : palette.coral,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      (_pharmacy!['pharmacy_name'] ?? 'Your Pharmacy')
+                          .toString(),
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'License: ${_pharmacy!['license_number']}',
+                      style: TextStyle(color: palette.textSecondary),
+                    ),
+                    const SizedBox(height: 12),
+                    StatusBadge(status: status, showPulse: true),
+                    const SizedBox(height: 14),
+                    Text(
+                      status == 'REJECTED'
+                          ? 'Your pharmacy application was rejected${_pharmacy!['rejection_reason'] != null ? ': ${_pharmacy!['rejection_reason']}' : '.'}'
+                          : 'Your pharmacy license is awaiting Admin approval. Inventory, holds, and billing unlock once approved.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: palette.textSecondary),
+                    ),
+                    const SizedBox(height: 22),
+                    GradientActionButton(
+                      onPressed: _checkPharmacy,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Refresh Status'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    const screens = [
+      PharmacistInventoryScreen(),
+      PharmacistInvoiceScanScreen(),
+      PharmacistReservationsScreen(),
+      PharmacistBillingScreen(),
+    ];
+
+    const titles = [
+      'Inventory',
+      'Scan Purchase Invoice',
+      'Reservations',
+      'Billing & Ledger',
+    ];
+
+    const destinations = [
+      ClinicalNavDestination(
+        icon: Icons.inventory_2_outlined,
+        selectedIcon: Icons.inventory_2_rounded,
+        label: 'Inventory',
+      ),
+      ClinicalNavDestination(
+        icon: Icons.document_scanner_outlined,
+        selectedIcon: Icons.document_scanner_rounded,
+        label: 'Scan Stock',
+      ),
+      ClinicalNavDestination(
+        icon: Icons.bookmark_outline_rounded,
+        selectedIcon: Icons.bookmark_added_rounded,
+        label: 'Holds',
+      ),
+      ClinicalNavDestination(
+        icon: Icons.receipt_long_outlined,
+        selectedIcon: Icons.receipt_long_rounded,
+        label: 'Billing',
+      ),
+    ];
+
+    return ClinicalAdaptiveShell(
+      roleLabel: 'Pharmacy Portal',
+      userName: user?.fullName,
+      selectedIndex: _tabIndex,
+      onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+      destinations: destinations,
+      titles: titles,
+      screens: screens,
+      onSignOut: () => ref.read(authProvider.notifier).logout(),
+    );
+  }
+}

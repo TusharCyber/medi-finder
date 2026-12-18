@@ -1,0 +1,376 @@
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const { z } = require('zod');
+const env = require('../config/env');
+const pool = require('../db/pool');
+const { authenticate, authorize } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { asyncHandler } = require('../utils/asyncHandler');
+const { AppError } = require('../utils/errors');
+const { safeString, positiveIntId, sanitizeText } = require('../utils/sanitize');
+const { matchesMedicineQuery } = require('../utils/medicineMatch');
+
+const router = express.Router();
+
+const bulkSearchLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  skip: () => env.nodeEnv === 'test',
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many bulk search requests. Please wait a moment.',
+    },
+  },
+});
+
+const medicineSchema = z.object({
+  brand_name: safeString(2, 200),
+  generic_salt: safeString(2, 200),
+  dosage_form: safeString(2, 100),
+  strength: safeString(1, 100),
+  manufacturer: safeString(2, 200),
+});
+
+const updateMedicineSchema = medicineSchema.partial().refine(
+  (obj) => Object.keys(obj).length > 0,
+  { message: 'At least one field must be provided for update' }
+);
+
+const idParamSchema = z.object({
+  medicineId: positiveIntId,
+});
+
+const bulkSearchSchema = z.object({
+  medicines: z.array(z.string()).min(1, 'Provide at least one medicine'),
+  lat: z.coerce.number().min(-90).max(90).default(12.9716),
+  lng: z.coerce.number().min(-180).max(180).default(77.5946),
+  radiusKm: z.coerce.number().positive().max(200).optional(),
+  radius_km: z.coerce.number().positive().max(200).optional(),
+});
+
+// Bulk search up to 100 medicines across nearby APPROVED pharmacies
+router.post(
+  '/bulk-search',
+  bulkSearchLimiter,
+  authenticate,
+  authorize('PATIENT', 'CAREGIVER', 'ADMIN', 'PHARMACIST'),
+  validate(bulkSearchSchema),
+  asyncHandler(async (req, res) => {
+    const rawList = req.body.medicines;
+    if (rawList.length > 100) {
+      throw new AppError(
+        400,
+        'Maximum of 100 medicines allowed per bulk search',
+        'BULK_LIMIT_EXCEEDED'
+      );
+    }
+
+    const seen = new Set();
+    const uniqueQueries = [];
+    for (const raw of rawList) {
+      const cleaned = sanitizeText(raw).slice(0, 200);
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniqueQueries.push(cleaned);
+      }
+    }
+
+    if (uniqueQueries.length === 0) {
+      throw new AppError(400, 'Provide at least one non-empty medicine name', 'VALIDATION_ERROR');
+    }
+    if (uniqueQueries.length > 100) {
+      throw new AppError(
+        400,
+        'Maximum of 100 unique medicines allowed per bulk search',
+        'BULK_LIMIT_EXCEEDED'
+      );
+    }
+
+    const lat = req.body.lat;
+    const lng = req.body.lng;
+    const radiusKm = req.body.radiusKm ?? req.body.radius_km ?? 10;
+
+    // Fetch all nearby approved pharmacies within radiusKm
+    const pharmaciesRes = await pool.query(
+      `SELECT * FROM (
+         SELECT
+           p.pharmacy_id,
+           p.pharmacy_name,
+           p.address,
+           p.phone,
+           p.latitude,
+           p.longitude,
+           (
+             6371 * ACOS(
+               LEAST(1.0, GREATEST(-1.0,
+                 COS(RADIANS($1)) * COS(RADIANS(p.latitude)) * COS(RADIANS(p.longitude) - RADIANS($2)) +
+                 SIN(RADIANS($1)) * SIN(RADIANS(p.latitude))
+               ))
+             )
+           ) AS distance_km
+         FROM pharmacies p
+         WHERE p.verification_status = 'APPROVED'
+       ) sub
+       WHERE sub.distance_km <= $3
+       ORDER BY sub.distance_km ASC`,
+      [lat, lng, radiusKm]
+    );
+
+    const nearbyPharmacies = pharmaciesRes.rows;
+    const pharmacyIds = nearbyPharmacies.map((p) => p.pharmacy_id);
+
+    let inventoryRows = [];
+    if (pharmacyIds.length > 0) {
+      const invRes = await pool.query(
+        `SELECT
+           pi.inventory_id,
+           pi.pharmacy_id,
+           pi.medicine_id,
+           pi.batch_number,
+           pi.unit_price,
+           (pi.stock_qty - pi.reserved_qty) AS available_stock,
+           m.brand_name,
+           m.generic_salt,
+           m.strength,
+           m.dosage_form
+         FROM pharmacy_inventory pi
+         JOIN medicines m ON m.medicine_id = pi.medicine_id
+         WHERE pi.pharmacy_id = ANY($1::int[])
+           AND pi.is_available = TRUE
+           AND (pi.stock_qty - pi.reserved_qty) > 0
+           AND pi.expiry_date > CURRENT_DATE
+         ORDER BY pi.unit_price ASC`,
+        [pharmacyIds]
+      );
+      inventoryRows = invRes.rows;
+    }
+
+    const invByPharmacy = new Map();
+    for (const row of inventoryRows) {
+      if (!invByPharmacy.has(row.pharmacy_id)) {
+        invByPharmacy.set(row.pharmacy_id, []);
+      }
+      invByPharmacy.get(row.pharmacy_id).push(row);
+    }
+
+    const bestMatchPerQuery = new Map();
+    const rankedPharmacies = [];
+
+    for (const pharm of nearbyPharmacies) {
+      const stockList = invByPharmacy.get(pharm.pharmacy_id) || [];
+      const availableItems = [];
+      const missingItems = [];
+      let estimatedTotalPrice = 0;
+
+      for (const query of uniqueQueries) {
+        const match = stockList.find((row) => matchesMedicineQuery(query, row));
+        if (match) {
+          const price = Number(match.unit_price);
+          estimatedTotalPrice += price;
+          availableItems.push({
+            query,
+            inventoryId: match.inventory_id,
+            medicineId: match.medicine_id,
+            medicineName: `${match.brand_name} (${match.strength})`,
+            genericSalt: match.generic_salt,
+            batchNumber: match.batch_number,
+            price,
+            availableStock: Number(match.available_stock),
+          });
+
+          const prevBest = bestMatchPerQuery.get(query);
+          if (
+            !prevBest ||
+            price < prevBest.lowestPrice ||
+            (price === prevBest.lowestPrice &&
+              Number(pharm.distance_km) < prevBest.distanceKm)
+          ) {
+            bestMatchPerQuery.set(query, {
+              lowestPrice: price,
+              bestPharmacyId: pharm.pharmacy_id,
+              bestPharmacyName: pharm.pharmacy_name,
+              distanceKm: Number(pharm.distance_km),
+              count: (prevBest?.count || 0) + 1,
+            });
+          } else {
+            prevBest.count += 1;
+          }
+        } else {
+          missingItems.push(query);
+        }
+      }
+
+      if (availableItems.length > 0) {
+        rankedPharmacies.push({
+          pharmacyId: pharm.pharmacy_id,
+          pharmacyName: pharm.pharmacy_name,
+          address: pharm.address,
+          distanceKm: Number(Number(pharm.distance_km).toFixed(2)),
+          matchedCount: availableItems.length,
+          totalRequested: uniqueQueries.length,
+          estimatedTotalPrice: Number(estimatedTotalPrice.toFixed(2)),
+          availableItems,
+          missingItems,
+        });
+      }
+    }
+
+    rankedPharmacies.sort((a, b) => {
+      if (b.matchedCount !== a.matchedCount) {
+        return b.matchedCount - a.matchedCount;
+      }
+      return a.distanceKm - b.distanceKm;
+    });
+
+    const itemSummary = uniqueQueries.map((query) => {
+      const best = bestMatchPerQuery.get(query);
+      if (!best) {
+        return {
+          query,
+          found: false,
+          lowestPrice: null,
+          bestPharmacyId: null,
+          bestPharmacyName: null,
+          matchingPharmacyCount: 0,
+        };
+      }
+      return {
+        query,
+        found: true,
+        lowestPrice: best.lowestPrice,
+        bestPharmacyId: best.bestPharmacyId,
+        bestPharmacyName: best.bestPharmacyName,
+        matchingPharmacyCount: best.count,
+      };
+    });
+
+    res.json({
+      requestedCount: uniqueQueries.length,
+      pharmacies: rankedPharmacies,
+      itemSummary,
+    });
+  })
+);
+
+// List / search catalogue medicines (available to all authenticated users)
+router.get(
+  '/',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const q = typeof req.query.q === 'string' ? sanitizeText(req.query.q).slice(0, 200) : '';
+    if (q) {
+      const pattern = `%${q}%`;
+      const result = await pool.query(
+        `SELECT * FROM medicines
+         WHERE brand_name ILIKE $1 OR generic_salt ILIKE $1 OR manufacturer ILIKE $1
+         ORDER BY brand_name ASC, strength ASC`,
+        [pattern]
+      );
+      return res.json({ medicines: result.rows });
+    }
+
+    const result = await pool.query(
+      'SELECT * FROM medicines ORDER BY brand_name ASC, strength ASC'
+    );
+    return res.json({ medicines: result.rows });
+  })
+);
+
+router.get(
+  '/:medicineId',
+  authenticate,
+  validate(idParamSchema, 'params'),
+  asyncHandler(async (req, res) => {
+    const result = await pool.query(
+      'SELECT * FROM medicines WHERE medicine_id = $1',
+      [req.params.medicineId]
+    );
+    if (result.rowCount === 0) {
+      throw new AppError(404, 'Medicine not found', 'NOT_FOUND');
+    }
+    res.json({ medicine: result.rows[0] });
+  })
+);
+
+// ADMIN: Create medicine in catalogue
+router.post(
+  '/',
+  authenticate,
+  authorize('ADMIN'),
+  validate(medicineSchema),
+  asyncHandler(async (req, res) => {
+    const { brand_name, generic_salt, dosage_form, strength, manufacturer } = req.body;
+    const result = await pool.query(
+      `INSERT INTO medicines (brand_name, generic_salt, dosage_form, strength, manufacturer)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [brand_name, generic_salt, dosage_form, strength, manufacturer]
+    );
+    res.status(201).json({ medicine: result.rows[0] });
+  })
+);
+
+// ADMIN: Update medicine
+router.put(
+  '/:medicineId',
+  authenticate,
+  authorize('ADMIN'),
+  validate(idParamSchema, 'params'),
+  validate(updateMedicineSchema),
+  asyncHandler(async (req, res) => {
+    const currentRes = await pool.query(
+      'SELECT * FROM medicines WHERE medicine_id = $1',
+      [req.params.medicineId]
+    );
+    if (currentRes.rowCount === 0) {
+      throw new AppError(404, 'Medicine not found', 'NOT_FOUND');
+    }
+    const current = currentRes.rows[0];
+
+    const result = await pool.query(
+      `UPDATE medicines
+       SET brand_name = $1,
+           generic_salt = $2,
+           dosage_form = $3,
+           strength = $4,
+           manufacturer = $5,
+           updated_at = NOW()
+       WHERE medicine_id = $6
+       RETURNING *`,
+      [
+        req.body.brand_name ?? current.brand_name,
+        req.body.generic_salt ?? current.generic_salt,
+        req.body.dosage_form ?? current.dosage_form,
+        req.body.strength ?? current.strength,
+        req.body.manufacturer ?? current.manufacturer,
+        current.medicine_id,
+      ]
+    );
+    res.json({ medicine: result.rows[0] });
+  })
+);
+
+// ADMIN: Delete medicine
+router.delete(
+  '/:medicineId',
+  authenticate,
+  authorize('ADMIN'),
+  validate(idParamSchema, 'params'),
+  asyncHandler(async (req, res) => {
+    const result = await pool.query(
+      'DELETE FROM medicines WHERE medicine_id = $1 RETURNING medicine_id',
+      [req.params.medicineId]
+    );
+    if (result.rowCount === 0) {
+      throw new AppError(404, 'Medicine not found', 'NOT_FOUND');
+    }
+    res.json({ deleted: true, medicine_id: result.rows[0].medicine_id });
+  })
+);
+
+module.exports = router;
