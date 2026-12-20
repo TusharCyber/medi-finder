@@ -4,7 +4,7 @@
     "description": "Find local medicine availability, reserve holds, and track daily reminders.",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#F2F6F7",
+    "background_color": "#FFFFFF",
     "theme_color": "#0A4F46",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
