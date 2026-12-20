@@ -27,9 +27,12 @@ medifind-remind/
 │   │   │   ├── transaction.js    # ACID transaction wrapper
 │   │   │   ├── migrations/
 │   │   │   │   ├── 001_initial_schema.sql
-│   │   │   │   └── 002_auth_security.sql
+│   │   │   │   ├── 002_auth_security.sql
+│   │   │   │   ├── 003_pharmacy_city_country.sql
+│   │   │   │   ├── 004_patient_med_balance_and_fulfilled.sql
+│   │   │   │   └── 005_geospatial_map.sql
 │   │   │   ├── migrate.js
-│   │   │   └── seed.js           # Seeds 6 demo accounts, 3 pharmacies, 30 medicines
+│   │   │   └── seed.js           # Seeds 6 demo accounts, 22 global + 54 pan-India (28 states + 8 UTs) approved + 1 pending pharmacies, 31 medicines
 │   │   ├── jobs/
 │   │   │   ├── reservationExpiry.js
 │   │   │   ├── remindersJob.js
@@ -41,6 +44,7 @@ medifind-remind/
 │   │   └── utils/
 │   └── tests/
 │       ├── core.integration.test.js
+│       ├── geospatial.test.js
 │       └── security.test.js
 └── frontend/                     # Flutter (Android, Web, macOS — Material 3 + Riverpod)
     ├── android/
@@ -100,9 +104,15 @@ flutter run -d chrome   # Or flutter run -d macos / Android emulator
 | **Pharmacist 1** | Dr. Riya Sharma | `pharmacist@medifind.local` | `Password123!` | Owns **Town Square Pharmacy** (`APPROVED`, 12 batches) |
 | **Pharmacist 2** | Vikram Patel | `pharmacist2@medifind.local` | `Password123!` | Owns **Campus Care Medicos** (`APPROVED`, 10 batches) |
 | **Pharmacist 3** | Suresh Nair | `pharmacist3@medifind.local` | `Password123!` | Owns **Sunrise Chemist** (`PENDING` approval) |
-| **Admin** | System Admin | `admin@medifind.local` | `Password123!` | Approves pharmacies, manages 30-medicine catalogue & reports |
+| **Admin** | System Admin | `admin@medifind.local` | `Password123!` | Approves pharmacies, manages 31-medicine catalogue & reports |
 
 ---
+
+## Release v1.1.0 Notes
+- **Pan-India Geospatial Coverage (All 28 States + 8 UTs):** `005_geospatial_map.sql` adds `state`, `pincode`, `source` (`partner` | `demo` | `osm_directory`), `GEOGRAPHY(Point, 4326)` + GiST index, and `pg_trgm` indexes; `seed.js` seeds 54 pan-India demo hubs covering all 36 states & union territories alongside the 22 global approved hubs + 1 pending pharmacy.
+- **Geospatial, States & Geocode APIs:** `GET /api/pharmacies/nearby`, `GET /api/pharmacies/in-bounds`, `GET /api/locations/states`, `GET /api/locations/geocode`, and `GET /api/medicines/suggest` (with cached Nominatim/Overpass integration).
+- **India-First Interactive Map:** `flutter_map` + `flutter_map_marker_cluster` + `url_launcher`, all-India default overview (`22.5937, 78.9629`, zoom `4.8`), region chips, searchable State/UT picker, city/PIN lookup, and responsive bottom sheet / desktop sidebar.
+- **Health Check Version:** `GET /api/health` returns `"version": "1.1.0"`.
 
 ## API Documentation
 - **OpenAPI 3.0 Spec:** `backend/docs/openapi.yaml`

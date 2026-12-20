@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
@@ -10,9 +9,7 @@ import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
-import 'widgets/botanical_local_radius_map.dart';
-import 'widgets/botanical_map_detail_card.dart';
-import 'widgets/botanical_world_map.dart';
+import 'widgets/interactive_pharmacy_map.dart';
 
 class PatientSearchScreen extends ConsumerStatefulWidget {
   const PatientSearchScreen({super.key});
@@ -39,12 +36,6 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
   Map<String, dynamic>? _bulkResult;
   int? _reservingPharmacyId;
 
-  // Dual-Mode Map state (false = Local Radius, true = World Map)
-  bool _fullWorldMap = false;
-  bool _worldLoading = false;
-  List<WorldPharmacyHub> _worldHubs = [];
-  String? _worldLoadedQuery;
-
   @override
   void initState() {
     super.initState();
@@ -61,39 +52,6 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
     final loc = await LocationService.getCurrentOrFallback();
     if (mounted) {
       setState(() => _location = loc);
-    }
-  }
-
-  Future<void> _fetchWorldHubs({String? queryOverride}) async {
-    final q = (queryOverride ?? _queryCtrl.text).trim();
-    if (mounted) {
-      setState(() => _worldLoading = true);
-    }
-    try {
-      final api = ref.read(apiClientProvider);
-      final res = await api.dio.get(
-        '/pharmacies/world',
-        queryParameters: q.isNotEmpty ? {'q': q} : null,
-      );
-      final rawList = List<Map<String, dynamic>>.from(
-        res.data['pharmacies'] ?? [],
-      );
-      final hubs = rawList.map(WorldPharmacyHub.fromJson).toList();
-      if (mounted) {
-        setState(() {
-          _worldHubs = hubs;
-          _worldLoadedQuery = q;
-          _worldLoading = false;
-        });
-      }
-    } catch (e) {
-      final err = ref.read(apiClientProvider).normalizeError(e);
-      if (mounted) {
-        setState(() => _worldLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Map sync: ${err.message}')),
-        );
-      }
     }
   }
 
@@ -128,9 +86,6 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
             res.data['generic_alternatives'] ?? []);
         _loading = false;
       });
-      if (_mapMode) {
-        _fetchWorldHubs(queryOverride: q);
-      }
     } catch (e) {
       final err = ref.read(apiClientProvider).normalizeError(e);
       setState(() {
@@ -382,9 +337,6 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
         if (_queryCtrl.text.trim().isNotEmpty) {
           _searchText(showLoading: false);
         }
-        if (_mapMode) {
-          _fetchWorldHubs();
-        }
       }
     } catch (e) {
       final err = ref.read(apiClientProvider).normalizeError(e);
@@ -394,87 +346,6 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
         );
       }
     }
-  }
-
-  double _haversineKm(double lat1, double lng1, double lat2, double lng2) {
-    const r = 6371.0;
-    final dLat = (lat2 - lat1) * (math.pi / 180.0);
-    final dLng = (lng2 - lng1) * (math.pi / 180.0);
-    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
-        math.cos(lat1 * (math.pi / 180.0)) *
-            math.cos(lat2 * (math.pi / 180.0)) *
-            math.sin(dLng / 2) *
-            math.sin(dLng / 2);
-    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
-    return r * c;
-  }
-
-  List<LocalRadarPharmacy> _buildLocalRadarPharmacies(
-    List<Map<String, dynamic>> allResults,
-    double userLat,
-    double userLng,
-  ) {
-    final grouped = <int, LocalRadarPharmacy>{};
-    final offersByPharm = <int, List<MapMedicineOffer>>{};
-
-    for (final row in allResults) {
-      final pid = (row['pharmacy_id'] as num).toInt();
-      offersByPharm.putIfAbsent(pid, () => []).add(
-            MapMedicineOffer(
-              inventoryId: (row['inventory_id'] as num).toInt(),
-              brandName: (row['brand_name'] ?? '').toString(),
-              genericSalt: (row['generic_salt'] ?? '').toString(),
-              strength: (row['strength'] ?? '').toString(),
-              unitPrice: (row['unit_price'] as num?)?.toDouble() ?? 0,
-              availableQty: (row['available_qty'] as num?)?.toInt() ?? 0,
-            ),
-          );
-      if (!grouped.containsKey(pid)) {
-        final dist = (row['distance_km'] as num?)?.toDouble() ??
-            _haversineKm(
-              userLat,
-              userLng,
-              (row['latitude'] as num).toDouble(),
-              (row['longitude'] as num).toDouble(),
-            );
-        grouped[pid] = LocalRadarPharmacy(
-          id: pid,
-          name: (row['pharmacy_name'] ?? '').toString(),
-          address: (row['address'] ?? '').toString(),
-          lat: (row['latitude'] as num).toDouble(),
-          lng: (row['longitude'] as num).toDouble(),
-          distanceKm: dist,
-          hasStock: true,
-          isLowStock: false,
-          medicines: offersByPharm[pid]!,
-        );
-      }
-    }
-
-    final regionalCapKm = math.max(_radiusKm * 3.0, 65.0);
-    final hasQuery = _hasSearched && _queryCtrl.text.trim().isNotEmpty;
-    for (final hub in _worldHubs) {
-      if (grouped.containsKey(hub.id)) continue;
-      final dist = _haversineKm(userLat, userLng, hub.lat, hub.lng);
-      if (dist > regionalCapKm) continue;
-      final offers = hub.displayMedicines.map((m) => m.toOffer()).toList();
-      final available = hasQuery ? hub.hasMatch : hub.totalAvailableUnits > 0;
-      grouped[hub.id] = LocalRadarPharmacy(
-        id: hub.id,
-        name: hub.name,
-        address: '${hub.city}, ${hub.country}',
-        lat: hub.lat,
-        lng: hub.lng,
-        distanceKm: dist,
-        hasStock: available,
-        isLowStock: !available || hub.isLowStock,
-        medicines: offers,
-      );
-    }
-
-    final list = grouped.values.toList()
-      ..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
-    return list;
   }
 
   @override
@@ -496,50 +367,52 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
       return _buildMobileAppView(allResults, disableAnim, palette);
     }
 
+    if (_mapMode && !_isBulkMode) {
+      return _buildInteractiveMapView();
+    }
+
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Column(
             children: [
-              if (!_mapMode) ...[
-                AuroraHeaderBanner(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            _SearchBentoChip(
-                              label: 'Direct',
-                              value: _directResults.length,
-                              color: palette.primary,
-                              palette: palette,
-                            ),
-                            _SearchBentoChip(
-                              label: 'Generics',
-                              value: _genericAlternatives.length,
-                              color: palette.secondary,
-                              palette: palette,
-                            ),
-                            _SearchBentoChip(
-                              label: 'km Radius',
-                              value: _radiusKm.round(),
-                              color: palette.coral,
-                              palette: palette,
-                            ),
-                          ],
-                        ),
+              AuroraHeaderBanner(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                borderRadius: BorderRadius.circular(20),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          _SearchBentoChip(
+                            label: 'Direct',
+                            value: _directResults.length,
+                            color: palette.primary,
+                            palette: palette,
+                          ),
+                          _SearchBentoChip(
+                            label: 'Generics',
+                            value: _genericAlternatives.length,
+                            color: palette.secondary,
+                            palette: palette,
+                          ),
+                          _SearchBentoChip(
+                            label: 'km Radius',
+                            value: _radiusKm.round(),
+                            color: palette.coral,
+                            palette: palette,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-              ],
+              ),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
@@ -604,52 +477,30 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  if (!_mapMode) ...[
-                    Text(
-                      'Radius: ${_radiusKm.toStringAsFixed(0)} km',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: palette.textSecondary,
-                      ),
+                  Text(
+                    'Radius: ${_radiusKm.toStringAsFixed(0)} km',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: palette.textSecondary,
                     ),
-                    Expanded(
-                      child: Slider(
-                        value: _radiusKm.clamp(1.0, 50.0),
-                        min: 1,
-                        max: 50,
-                        divisions: 49,
-                        activeColor: palette.primary,
-                        onChanged: (v) => setState(() => _radiusKm = v),
-                        onChangeEnd: (_) {
-                          if (_hasSearched &&
-                              !_isBulkMode &&
-                              _queryCtrl.text.trim().isNotEmpty) {
-                            _searchText(showLoading: false);
-                          }
-                        },
-                      ),
+                  ),
+                  Expanded(
+                    child: Slider(
+                      value: _radiusKm.clamp(1.0, 50.0),
+                      min: 1,
+                      max: 50,
+                      divisions: 49,
+                      activeColor: palette.primary,
+                      onChanged: (v) => setState(() => _radiusKm = v),
+                      onChangeEnd: (_) {
+                        if (_hasSearched &&
+                            !_isBulkMode &&
+                            _queryCtrl.text.trim().isNotEmpty) {
+                          _searchText(showLoading: false);
+                        }
+                      },
                     ),
-                  ] else
-                    Expanded(
-                      child: Row(
-                        children: [
-                          LivePulseDot(color: palette.primary, size: 6),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _location?.notice ??
-                                  'Interactive Botanical Map active',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(color: palette.textSecondary),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  ),
                   if (!_isBulkMode)
                     SegmentedButton<bool>(
                       segments: const [
@@ -666,18 +517,12 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
                       ],
                       selected: {_mapMode},
                       onSelectionChanged: (s) {
-                        final nextMap = s.first;
-                        setState(() => _mapMode = nextMap);
-                        if (nextMap &&
-                            (_worldHubs.isEmpty ||
-                                _worldLoadedQuery != _queryCtrl.text.trim())) {
-                          _fetchWorldHubs();
-                        }
+                        setState(() => _mapMode = s.first);
                       },
                     ),
                 ],
               ),
-              if (!_mapMode && _location?.notice != null)
+              if (_location?.notice != null)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Row(
@@ -733,248 +578,83 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
                     )
                   : _isBulkMode && _bulkResult != null
                       ? _buildBulkResultsView(palette)
-                      : _mapMode
-                          ? _buildDualModeMap(allResults, disableAnim, palette)
-                          : !_hasSearched
-                              ? EmptyView(
-                                  icon: Icons.medication_outlined,
-                                  title: 'Search nearby medicines',
-                                  subtitle:
-                                      'Type a medicine name, scan a prescription, or use Bulk Search for up to 100 medicines at once.',
-                                  action: Wrap(
-                                    alignment: WrapAlignment.center,
-                                    spacing: 10,
-                                    runSpacing: 10,
-                                    children: [
-                                      OutlinedButton.icon(
-                                        onPressed: _showScanOptions,
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: palette.primary,
-                                          side: BorderSide(
-                                              color: palette.cardBorder),
-                                          shape: const StadiumBorder(),
-                                        ),
-                                        icon: const Icon(
-                                            Icons.document_scanner_outlined),
-                                        label: const Text('Scan Prescription'),
-                                      ),
-                                      OutlinedButton.icon(
-                                        onPressed: _openBulkSearchModal,
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: palette.primary,
-                                          side: BorderSide(
-                                              color: palette.cardBorder),
-                                          shape: const StadiumBorder(),
-                                        ),
-                                        icon: const Icon(
-                                            Icons.playlist_add_check_rounded),
-                                        label: const Text('Bulk Search (100)'),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              : allResults.isEmpty
-                                  ? const EmptyView(
-                                      icon: Icons.location_off_outlined,
-                                      title: 'No matching stock nearby',
-                                      subtitle:
-                                          'Try expanding the search radius, switching to Map, or searching by generic salt.',
-                                    )
-                                  : AnimatedSwitcher(
-                                      duration: disableAnim
-                                          ? Duration.zero
-                                          : const Duration(milliseconds: 250),
-                                      transitionBuilder: (child, animation) {
-                                        return FadeTransition(
-                                          opacity: animation,
-                                          child: ScaleTransition(
-                                            scale: Tween<double>(
-                                              begin: 0.97,
-                                              end: 1.0,
-                                            ).animate(animation),
-                                            child: child,
-                                          ),
-                                        );
-                                      },
-                                      child: KeyedSubtree(
-                                        key: const ValueKey('list_view'),
-                                        child: _buildListView(),
-                                      ),
+                      : !_hasSearched
+                          ? EmptyView(
+                              icon: Icons.medication_outlined,
+                              title: 'Search nearby medicines',
+                              subtitle:
+                                  'Type a medicine name, scan a prescription, or use Bulk Search for up to 100 medicines at once.',
+                              action: Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 10,
+                                runSpacing: 10,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: _showScanOptions,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: palette.primary,
+                                      side: BorderSide(
+                                          color: palette.cardBorder),
+                                      shape: const StadiumBorder(),
                                     ),
+                                    icon: const Icon(
+                                        Icons.document_scanner_outlined),
+                                    label: const Text('Scan Prescription'),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: _openBulkSearchModal,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: palette.primary,
+                                      side: BorderSide(
+                                          color: palette.cardBorder),
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    icon: const Icon(
+                                        Icons.playlist_add_check_rounded),
+                                    label: const Text('Bulk Search (100)'),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : allResults.isEmpty
+                              ? const EmptyView(
+                                  icon: Icons.location_off_outlined,
+                                  title: 'No matching stock nearby',
+                                  subtitle:
+                                      'Try expanding the search radius, switching to Map, or searching by generic salt.',
+                                )
+                              : AnimatedSwitcher(
+                                  duration: disableAnim
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 250),
+                                  transitionBuilder: (child, animation) {
+                                    return FadeTransition(
+                                      opacity: animation,
+                                      child: ScaleTransition(
+                                        scale: Tween<double>(
+                                          begin: 0.97,
+                                          end: 1.0,
+                                        ).animate(animation),
+                                        child: child,
+                                      ),
+                                    );
+                                  },
+                                  child: KeyedSubtree(
+                                    key: const ValueKey('list_view'),
+                                    child: _buildListView(),
+                                  ),
+                                ),
         ),
       ],
     );
   }
 
-  Widget _buildDualModeMap(
-    List<Map<String, dynamic>> allResults,
-    bool disableAnim,
-    ClinicalPalette palette,
-  ) {
-    final userLat = _location?.lat ?? 12.9716;
-    final userLng = _location?.lng ?? 77.5946;
-    final radarPharmacies = _buildLocalRadarPharmacies(
-      allResults,
-      userLat,
-      userLng,
-    );
-    final inRadiusCount = radarPharmacies
-        .where((p) => p.distanceKm <= _radiusKm + 0.001)
-        .length;
-
-    final hasQuery = _queryCtrl.text.trim().isNotEmpty;
-    final matchedWorldCount = _worldHubs.where((h) => h.hasMatch).length;
-    final hudStatusText = _fullWorldMap
-        ? (hasQuery
-            ? '$matchedWorldCount / ${_worldHubs.length} Match'
-            : '${_worldHubs.length} Global Hubs')
-        : '$inRadiusCount in ${_radiusKm.toStringAsFixed(0)} km';
-
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: AnimatedSwitcher(
-            duration: disableAnim
-                ? Duration.zero
-                : const Duration(milliseconds: 260),
-            transitionBuilder: (child, animation) {
-              return FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(
-                  scale:
-                      Tween<double>(begin: 0.98, end: 1.0).animate(animation),
-                  child: child,
-                ),
-              );
-            },
-            child: _fullWorldMap
-                ? KeyedSubtree(
-                    key: const ValueKey('world_map'),
-                    child: BotanicalWorldMap(
-                      hubs: _worldHubs,
-                      userLat: userLat,
-                      userLng: userLng,
-                      activeQuery: hasQuery ? _queryCtrl.text.trim() : null,
-                      loading: _worldLoading,
-                      topHudInset: 62,
-                      onReserveMedicine: (hub, offer) {
-                        _reserveItem({
-                          'inventory_id': offer.inventoryId,
-                          'brand_name':
-                              '${offer.brandName}${offer.strength.isNotEmpty ? ' (${offer.strength})' : ''}',
-                          'pharmacy_name': '${hub.name} • ${hub.city}',
-                          'unit_price': offer.unitPrice,
-                          'available_qty': offer.availableQty,
-                        });
-                      },
-                    ),
-                  )
-                : KeyedSubtree(
-                    key: const ValueKey('local_radius_map'),
-                    child: BotanicalLocalRadiusMap(
-                      pharmacies: radarPharmacies,
-                      userLat: userLat,
-                      userLng: userLng,
-                      radiusKm: _radiusKm,
-                      activeQuery: hasQuery ? _queryCtrl.text.trim() : null,
-                      onRadiusChanged: (v) => setState(() => _radiusKm = v),
-                      onRadiusChangeEnd: (_) {
-                        if (_hasSearched && !_isBulkMode && hasQuery) {
-                          _searchText(showLoading: false);
-                        }
-                      },
-                      onReserveOffer: (pharm, offer) {
-                        _reserveItem({
-                          'inventory_id': offer.inventoryId,
-                          'brand_name':
-                              '${offer.brandName}${offer.strength.isNotEmpty ? ' (${offer.strength})' : ''}',
-                          'pharmacy_name': pharm.name,
-                          'unit_price': offer.unitPrice,
-                          'available_qty': offer.availableQty,
-                        });
-                      },
-                    ),
-                  ),
-          ),
-        ),
-        Positioned(
-          top: 10,
-          left: 12,
-          right: 12,
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: palette.card.withAlpha(245),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: palette.cardBorder),
-                  boxShadow: palette.cardShadow,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _HudModeSegment(
-                      label: 'Local Radius',
-                      icon: Icons.radar_rounded,
-                      selected: !_fullWorldMap,
-                      onTap: () => setState(() => _fullWorldMap = false),
-                    ),
-                    _HudModeSegment(
-                      label: 'World Map',
-                      icon: Icons.public_rounded,
-                      selected: _fullWorldMap,
-                      onTap: () {
-                        setState(() => _fullWorldMap = true);
-                        if (_worldHubs.isEmpty ||
-                            _worldLoadedQuery != _queryCtrl.text.trim()) {
-                          _fetchWorldHubs();
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: palette.mintSurface.withAlpha(245),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: palette.primary.withAlpha(55)),
-                  boxShadow: palette.cardShadow,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_worldLoading)
-                      SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: palette.primary,
-                        ),
-                      )
-                    else
-                      LivePulseDot(color: palette.primary, size: 6),
-                    const SizedBox(width: 6),
-                    Text(
-                      hudStatusText,
-                      style: TextStyle(
-                        color: palette.primary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+  Widget _buildInteractiveMapView() {
+    return InteractivePharmacyMap(
+      initialLocation: _location,
+      initialQuery: _queryCtrl.text.trim(),
+      onSwitchToList: () => setState(() => _mapMode = false),
+      onReserveOffer: _reserveItem,
     );
   }
 
@@ -1234,13 +914,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
               icon: _mapMode ? Icons.list_rounded : Icons.map_rounded,
               active: _mapMode,
               onTap: () {
-                final nextMap = !_mapMode;
-                setState(() => _mapMode = nextMap);
-                if (nextMap &&
-                    (_worldHubs.isEmpty ||
-                        _worldLoadedQuery != _queryCtrl.text.trim())) {
-                  _fetchWorldHubs();
-                }
+                setState(() => _mapMode = !_mapMode);
               },
             ),
             quickPill(
@@ -1290,50 +964,42 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
-                child: Column(
+                padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Pharmacy Radar',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 18,
-                            ),
-                          ),
+                    const Expanded(
+                      child: Text(
+                        'Pharmacy Radar',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 18,
                         ),
-                        IconButton(
-                          tooltip: 'Toggle Theme',
-                          icon: Icon(
-                            palette.isDark
-                                ? Icons.light_mode_rounded
-                                : Icons.dark_mode_rounded,
-                            color: Colors.white,
-                          ),
-                          onPressed: () =>
-                              ref.read(themeModeProvider.notifier).toggle(),
-                        ),
-                        IconButton(
-                          tooltip: 'Account & Info',
-                          icon: const Icon(Icons.info_outline_rounded,
-                              color: Colors.white),
-                          onPressed: () => showPocketInfoSheet(
-                            context,
-                            roleLabel: 'Patient Portal',
-                            userName: user?.fullName,
-                            onSignOut: () =>
-                                ref.read(authProvider.notifier).logout(),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    searchBarRow(),
-                    const SizedBox(height: 8),
-                    quickFilterStrip(),
+                    IconButton(
+                      tooltip: 'Toggle Theme',
+                      icon: Icon(
+                        palette.isDark
+                            ? Icons.light_mode_rounded
+                            : Icons.dark_mode_rounded,
+                        color: Colors.white,
+                      ),
+                      onPressed: () =>
+                          ref.read(themeModeProvider.notifier).toggle(),
+                    ),
+                    IconButton(
+                      tooltip: 'Account & Info',
+                      icon: const Icon(Icons.info_outline_rounded,
+                          color: Colors.white),
+                      onPressed: () => showPocketInfoSheet(
+                        context,
+                        roleLabel: 'Patient Portal',
+                        userName: user?.fullName,
+                        onSignOut: () =>
+                            ref.read(authProvider.notifier).logout(),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1342,7 +1008,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 76),
-              child: _buildDualModeMap(allResults, disableAnim, palette),
+              child: _buildInteractiveMapView(),
             ),
           ),
         ],
@@ -1805,59 +1471,6 @@ class _SearchBentoChip extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _HudModeSegment extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _HudModeSegment({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = ClinicalPalette.of(context);
-    final disableAnim = MediaQuery.disableAnimationsOf(context);
-    final selectedFg =
-        palette.isDark ? const Color(0xFF07211D) : Colors.white;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration:
-            disableAnim ? Duration.zero : const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? palette.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 15,
-              color: selected ? selectedFg : palette.primary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? selectedFg : palette.primary,
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

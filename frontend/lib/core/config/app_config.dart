@@ -1,10 +1,14 @@
 import 'package:flutter/foundation.dart';
 
 class AppConfig {
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '1.1.0';
 
   static const String _envApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
+    defaultValue: '',
+  );
+  static const String cartoApiKey = String.fromEnvironment(
+    'CARTO_API_KEY',
     defaultValue: '',
   );
 
@@ -26,7 +30,9 @@ class AppConfig {
     return 'http://localhost:5001/api';
   }
 
-  /// Fallback center (University Town seeded coordinates) if GPS is unavailable.
-  static const double defaultLat = 12.9716;
-  static const double defaultLng = 77.5946;
+  /// All-India default fallback center & overview zoom when GPS is unavailable.
+  static const double defaultLat = 22.5937;
+  static const double defaultLng = 78.9629;
+  static const double defaultOverviewZoom = 4.8;
+  static const String osmUserAgentPackage = 'com.medifind.remind';
 }

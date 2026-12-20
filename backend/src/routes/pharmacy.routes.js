@@ -9,6 +9,8 @@ const { asyncHandler } = require('../utils/asyncHandler');
 const { AppError } = require('../utils/errors');
 const { safeString, sanitizeText } = require('../utils/sanitize');
 const { matchesMedicineQuery } = require('../utils/medicineMatch');
+const { parseBoolParam, queryGeospatialPharmacies } = require('../utils/geospatial');
+const { fetchOsmPharmaciesInBounds } = require('../utils/osmDirectory');
 
 const router = express.Router();
 
@@ -29,6 +31,74 @@ const worldMapLimiter = rateLimit({
 const worldQuerySchema = z.object({
   q: z.string().max(200).optional(),
 });
+
+const optionalRadiusSchema = z
+  .union([z.string(), z.number()])
+  .optional()
+  .transform((val, ctx) => {
+    if (val === undefined || val === null) return null;
+    const str = String(val).trim().toLowerCase();
+    if (!str || str === 'all' || str === 'none') return null;
+    const num = Number(str);
+    if (!Number.isFinite(num) || num <= 0 || num > 20000) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'radius_km must be between 0.1 and 20000 or "all"',
+      });
+      return z.NEVER;
+    }
+    return num;
+  });
+
+const nearbyQuerySchema = z.object({
+  lat: z.coerce.number().min(-90).max(90).default(22.5937),
+  lng: z.coerce.number().min(-180).max(180).default(78.9629),
+  radius_km: optionalRadiusSchema,
+  country: z.string().trim().max(80).default('IN'),
+  state: z.string().trim().max(120).optional(),
+  pincode: z.string().trim().max(12).optional(),
+  medicine_id: z.preprocess(
+    (v) => (v === '' || v === undefined ? undefined : v),
+    z.coerce.number().int().positive().optional()
+  ),
+  q: z.string().max(200).optional(),
+  in_stock_only: z.string().optional(),
+  open_now: z.string().optional(),
+  is_24_hours: z.string().optional(),
+  include_directory: z.string().optional(),
+  sort: z.enum(['nearest', 'lowest_price']).default('nearest'),
+  limit: z.coerce.number().int().min(1).max(300).default(250),
+});
+
+const inBoundsQuerySchema = z
+  .object({
+    minLat: z.coerce.number().min(-90).max(90),
+    minLng: z.coerce.number().min(-180).max(180),
+    maxLat: z.coerce.number().min(-90).max(90),
+    maxLng: z.coerce.number().min(-180).max(180),
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+    country: z.string().trim().max(80).default('IN'),
+    state: z.string().trim().max(120).optional(),
+    pincode: z.string().trim().max(12).optional(),
+    medicine_id: z.preprocess(
+      (v) => (v === '' || v === undefined ? undefined : v),
+      z.coerce.number().int().positive().optional()
+    ),
+    q: z.string().max(200).optional(),
+    in_stock_only: z.string().optional(),
+    open_now: z.string().optional(),
+    is_24_hours: z.string().optional(),
+    include_directory: z.string().optional(),
+    sort: z.enum(['nearest', 'lowest_price']).default('nearest'),
+    limit: z.coerce.number().int().min(1).max(300).default(250),
+  })
+  .refine((d) => d.minLat <= d.maxLat, {
+    message: 'minLat must be <= maxLat',
+  })
+  .refine((d) => d.minLng <= d.maxLng, {
+    message: 'minLng must be <= maxLng',
+  });
 
 const phoneField = z
   .string()
@@ -147,6 +217,164 @@ router.put(
     );
 
     res.json({ pharmacy: result.rows[0] });
+  })
+);
+
+// Geospatial nearby approved pharmacies with pan-India/global filtering, stock status, open_now, and price sorting
+router.get(
+  '/nearby',
+  worldMapLimiter,
+  validate(nearbyQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const {
+      lat,
+      lng,
+      radius_km: radiusKm,
+      country,
+      state,
+      pincode,
+      medicine_id: medicineId,
+      q,
+      in_stock_only: inStockOnlyRaw,
+      open_now: openNowRaw,
+      is_24_hours: is24HoursRaw,
+      include_directory: includeDirectoryRaw,
+      sort,
+      limit,
+    } = req.query;
+
+    const cleanQ = typeof q === 'string' ? sanitizeText(q).trim() : '';
+    const cleanState = typeof state === 'string' ? sanitizeText(state).trim() : '';
+    const cleanPin = typeof pincode === 'string' ? sanitizeText(pincode).trim() : '';
+    const inStockOnly = parseBoolParam(inStockOnlyRaw);
+    const includeDirectory = parseBoolParam(includeDirectoryRaw);
+
+    const data = await queryGeospatialPharmacies({
+      mode: 'nearby',
+      lat,
+      lng,
+      radiusKm,
+      country,
+      state: cleanState || null,
+      pincode: cleanPin || null,
+      medicineId: medicineId || null,
+      q: cleanQ,
+      inStockOnly,
+      openNow: parseBoolParam(openNowRaw),
+      is24HoursOnly: parseBoolParam(is24HoursRaw),
+      sort,
+      limit,
+    });
+
+    let pharmacies = data.pharmacies;
+    if (
+      includeDirectory &&
+      !inStockOnly &&
+      !medicineId &&
+      radiusKm !== null &&
+      radiusKm <= 12 &&
+      pharmacies.length < 3
+    ) {
+      const delta = radiusKm / 111.0;
+      const osmRows = await fetchOsmPharmaciesInBounds({
+        minLat: lat - delta,
+        minLng: lng - delta,
+        maxLat: lat + delta,
+        maxLng: lng + delta,
+        centerLat: lat,
+        centerLng: lng,
+        existingPharmacies: pharmacies,
+      });
+      pharmacies = [...pharmacies, ...osmRows].slice(0, limit);
+    }
+
+    res.json({
+      count: pharmacies.length,
+      center: { lat, lng },
+      radius_km: radiusKm,
+      country,
+      state: cleanState || null,
+      pincode: cleanPin || null,
+      using_postgis: data.using_postgis,
+      pharmacies,
+    });
+  })
+);
+
+// Geospatial bounding-box approved pharmacies (+ optional zoomed-in OSM directory discovery)
+router.get(
+  '/in-bounds',
+  worldMapLimiter,
+  validate(inBoundsQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const {
+      minLat,
+      minLng,
+      maxLat,
+      maxLng,
+      lat,
+      lng,
+      country,
+      state,
+      pincode,
+      medicine_id: medicineId,
+      q,
+      in_stock_only: inStockOnlyRaw,
+      open_now: openNowRaw,
+      is_24_hours: is24HoursRaw,
+      include_directory: includeDirectoryRaw,
+      sort,
+      limit,
+    } = req.query;
+
+    const centerLat = lat ?? (minLat + maxLat) / 2;
+    const centerLng = lng ?? (minLng + maxLng) / 2;
+    const cleanQ = typeof q === 'string' ? sanitizeText(q).trim() : '';
+    const cleanState = typeof state === 'string' ? sanitizeText(state).trim() : '';
+    const cleanPin = typeof pincode === 'string' ? sanitizeText(pincode).trim() : '';
+    const inStockOnly = parseBoolParam(inStockOnlyRaw);
+    const includeDirectory = parseBoolParam(includeDirectoryRaw);
+
+    const data = await queryGeospatialPharmacies({
+      mode: 'bounds',
+      lat: centerLat,
+      lng: centerLng,
+      bounds: { minLat, minLng, maxLat, maxLng },
+      country,
+      state: cleanState || null,
+      pincode: cleanPin || null,
+      medicineId: medicineId || null,
+      q: cleanQ,
+      inStockOnly,
+      openNow: parseBoolParam(openNowRaw),
+      is24HoursOnly: parseBoolParam(is24HoursRaw),
+      sort,
+      limit,
+    });
+
+    let pharmacies = data.pharmacies;
+    if (includeDirectory && !inStockOnly && !medicineId) {
+      const osmRows = await fetchOsmPharmaciesInBounds({
+        minLat,
+        minLng,
+        maxLat,
+        maxLng,
+        centerLat,
+        centerLng,
+        existingPharmacies: pharmacies,
+      });
+      pharmacies = [...pharmacies, ...osmRows].slice(0, limit);
+    }
+
+    res.json({
+      count: pharmacies.length,
+      bounds: { minLat, minLng, maxLat, maxLng },
+      country,
+      state: cleanState || null,
+      pincode: cleanPin || null,
+      using_postgis: data.using_postgis,
+      pharmacies,
+    });
   })
 );
 

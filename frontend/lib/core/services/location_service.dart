@@ -6,42 +6,41 @@ class LocationResult {
   final double lat;
   final double lng;
   final bool isFallback;
+  final bool permissionDenied;
   final String? notice;
 
   const LocationResult({
     required this.lat,
     required this.lng,
     this.isFallback = false,
+    this.permissionDenied = false,
     this.notice,
   });
 }
 
 class LocationService {
-  static Future<LocationResult> getCurrentOrFallback() async {
-    if (kIsWeb) {
-      return const LocationResult(
-        lat: AppConfig.defaultLat,
-        lng: AppConfig.defaultLng,
-        isFallback: true,
-        notice: 'Using default University Town area coordinates on Web.',
-      );
-    }
-
+  /// Resolves live device/browser HTTPS geolocation or falls back cleanly to all-India overview.
+  static Future<LocationResult> getCurrentOrFallback({
+    bool requestIfNeeded = true,
+  }) async {
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled()
-          .timeout(const Duration(seconds: 4));
-      if (!serviceEnabled) {
-        return const LocationResult(
-          lat: AppConfig.defaultLat,
-          lng: AppConfig.defaultLng,
-          isFallback: true,
-          notice: 'Location services disabled; using default coordinates.',
-        );
+      if (!kIsWeb) {
+        final serviceEnabled = await Geolocator.isLocationServiceEnabled()
+            .timeout(const Duration(seconds: 4));
+        if (!serviceEnabled) {
+          return const LocationResult(
+            lat: AppConfig.defaultLat,
+            lng: AppConfig.defaultLng,
+            isFallback: true,
+            permissionDenied: false,
+            notice: 'Location services off — showing pharmacies across India.',
+          );
+        }
       }
 
       var permission = await Geolocator.checkPermission()
           .timeout(const Duration(seconds: 4));
-      if (permission == LocationPermission.denied) {
+      if (permission == LocationPermission.denied && requestIfNeeded) {
         permission = await Geolocator.requestPermission()
             .timeout(const Duration(seconds: 6));
       }
@@ -51,7 +50,8 @@ class LocationService {
           lat: AppConfig.defaultLat,
           lng: AppConfig.defaultLng,
           isFallback: true,
-          notice: 'Location permission denied; using default coordinates.',
+          permissionDenied: true,
+          notice: 'Location permission denied — showing pharmacies across India.',
         );
       }
 
@@ -60,19 +60,21 @@ class LocationService {
           accuracy: LocationAccuracy.medium,
           timeLimit: Duration(seconds: 6),
         ),
-      ).timeout(const Duration(seconds: 8));
+      ).timeout(const Duration(seconds: 7));
 
       return LocationResult(
         lat: pos.latitude,
         lng: pos.longitude,
         isFallback: false,
+        permissionDenied: false,
       );
     } catch (_) {
       return const LocationResult(
         lat: AppConfig.defaultLat,
         lng: AppConfig.defaultLng,
         isFallback: true,
-        notice: 'Unable to fetch GPS location; using default coordinates.',
+        permissionDenied: false,
+        notice: 'GPS unavailable — showing pharmacies across India.',
       );
     }
   }

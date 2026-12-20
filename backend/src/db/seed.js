@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const env = require('../config/env');
 const pool = require('./pool');
 const { runMigrations } = require('./migrate');
+const { INDIA_DEMO_HUBS } = require('./indiaDemoHubs');
 
 const MEDICINES_SEED = [
   // Paracetamol group
@@ -58,6 +59,8 @@ const GLOBAL_PHARMACY_HUBS = [
     license: 'GL-IN-TN-2001',
     address: '24 Anna Salai, Triplicane, Chennai',
     city: 'Chennai',
+    state: 'Tamil Nadu',
+    pincode: '600005',
     country: 'India',
     lat: 13.0827,
     lng: 80.2707,
@@ -71,6 +74,8 @@ const GLOBAL_PHARMACY_HUBS = [
     license: 'GL-IN-MH-2002',
     address: '108 Netaji Subhash Chandra Road, Mumbai',
     city: 'Mumbai',
+    state: 'Maharashtra',
+    pincode: '400020',
     country: 'India',
     lat: 19.0760,
     lng: 72.8777,
@@ -85,6 +90,8 @@ const GLOBAL_PHARMACY_HUBS = [
     license: 'GL-IN-DL-2003',
     address: 'Block B-19, Connaught Place, New Delhi',
     city: 'New Delhi',
+    state: 'Delhi',
+    pincode: '110001',
     country: 'India',
     lat: 28.6139,
     lng: 77.2090,
@@ -381,16 +388,21 @@ async function seedDatabase({ reset = true } = {}) {
 
     const pharmRes = await client.query(
       `INSERT INTO pharmacies (
-         owner_id, pharmacy_name, license_number, address, city, country, latitude, longitude, phone, verification_status
+         owner_id, pharmacy_name, license_number, address, city, state, pincode, country, latitude, longitude, phone, opening_hours, is_24_hours, source, verification_status
        )
        VALUES
-         ($1, 'Town Square Pharmacy', 'DL-KA-2025-1001', '14 Main Market Road, University Town', 'Bengaluru', 'India', 12.9716, 77.5946, '+919876543210', 'APPROVED'),
-         ($2, 'Campus Care Medicos', 'DL-KA-2025-1002', '88 College Gate Avenue, University Town', 'Bengaluru', 'India', 12.9785, 77.6012, '+919800000002', 'APPROVED'),
-         ($3, 'Sunrise Chemist', 'DL-KA-2025-1099', '5 Station Road, University Town', 'Bengaluru', 'India', 12.9682, 77.5890, '+919800000003', 'PENDING')
+         ($1, 'Town Square Pharmacy', 'DL-KA-2025-1001', '14 Main Market Road, University Town', 'Bengaluru', 'Karnataka', '560001', 'India', 12.9716, 77.5946, '+919876543210', '24 Hours', TRUE, 'partner', 'APPROVED'),
+         ($2, 'Campus Care Medicos', 'DL-KA-2025-1002', '88 College Gate Avenue, University Town', 'Bengaluru', 'Karnataka', '560001', 'India', 12.9785, 77.6012, '+919800000002', '08:00-22:00', FALSE, 'partner', 'APPROVED'),
+         ($3, 'Sunrise Chemist', 'DL-KA-2025-1099', '5 Station Road, University Town', 'Bengaluru', 'Karnataka', '560001', 'India', 12.9682, 77.5890, '+919800000003', '09:00-21:00', FALSE, 'partner', 'PENDING')
        ON CONFLICT (owner_id) DO UPDATE
          SET verification_status = EXCLUDED.verification_status,
              city = EXCLUDED.city,
+             state = EXCLUDED.state,
+             pincode = EXCLUDED.pincode,
              country = EXCLUDED.country,
+             opening_hours = EXCLUDED.opening_hours,
+             is_24_hours = EXCLUDED.is_24_hours,
+             source = EXCLUDED.source,
              updated_at = NOW()
        RETURNING pharmacy_id, pharmacy_name, verification_status`,
       [pharmacist1.user_id, pharmacist2.user_id, pharmacist3.user_id]
@@ -493,77 +505,172 @@ async function seedDatabase({ reset = true } = {}) {
       [sunrisePendingId, medicineRows[0].medicine_id, futureDate(365)]
     );
 
-    // Global approved pharmacy hubs across all continents
-    for (let hIdx = 0; hIdx < GLOBAL_PHARMACY_HUBS.length; hIdx += 1) {
-      const hub = GLOBAL_PHARMACY_HUBS[hIdx];
-      const hubEmail = `hub.${hub.slug}@medifind.local`;
-      const hubUserRes = await client.query(
+    // Shared UNNEST batch helper so remote Postgres/Neon seeding completes in seconds
+    async function seedHubBatch(hubConfigs, { source, txnNote }) {
+      if (hubConfigs.length === 0) return;
+
+      const ownerRes = await client.query(
         `INSERT INTO users (full_name, email, password_hash, role, email_verified)
-         VALUES ($1, $2, $3, 'PHARMACIST', TRUE)
+         SELECT t.full_name, t.email, $3, 'PHARMACIST', TRUE
+         FROM UNNEST($1::text[], $2::text[]) AS t(full_name, email)
          ON CONFLICT (email) DO UPDATE
            SET password_hash = EXCLUDED.password_hash,
                email_verified = TRUE,
                updated_at = NOW()
-         RETURNING user_id`,
-        [hub.ownerName, hubEmail, demoHash]
+         RETURNING user_id, email`,
+        [
+          hubConfigs.map((h) => h.ownerName),
+          hubConfigs.map((h) => h.email),
+          demoHash,
+        ]
       );
-      const hubOwnerId = hubUserRes.rows[0].user_id;
+      const userIdByEmail = new Map(ownerRes.rows.map((r) => [r.email, r.user_id]));
 
-      const hubPharmRes = await client.query(
+      const pharmRes = await client.query(
         `INSERT INTO pharmacies (
-           owner_id, pharmacy_name, license_number, address, city, country, latitude, longitude, verification_status
+           owner_id, pharmacy_name, license_number, address, city, state, pincode, country, phone, latitude, longitude, opening_hours, is_24_hours, source, verification_status
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'APPROVED')
+         SELECT
+           t.owner_id, t.pharmacy_name, t.license_number, t.address, t.city, t.state, t.pincode, t.country, t.phone, t.latitude, t.longitude, t.opening_hours, t.is_24_hours, $14, 'APPROVED'
+         FROM UNNEST(
+           $1::int[], $2::text[], $3::text[], $4::text[], $5::text[],
+           $6::text[], $7::text[], $8::text[], $9::text[], $10::double precision[],
+           $11::double precision[], $12::text[], $13::boolean[]
+         ) AS t(
+           owner_id, pharmacy_name, license_number, address, city,
+           state, pincode, country, phone, latitude,
+           longitude, opening_hours, is_24_hours
+         )
          ON CONFLICT (owner_id) DO UPDATE
            SET pharmacy_name = EXCLUDED.pharmacy_name,
                address = EXCLUDED.address,
                city = EXCLUDED.city,
+               state = EXCLUDED.state,
+               pincode = EXCLUDED.pincode,
                country = EXCLUDED.country,
+               phone = COALESCE(EXCLUDED.phone, pharmacies.phone),
                latitude = EXCLUDED.latitude,
                longitude = EXCLUDED.longitude,
+               opening_hours = EXCLUDED.opening_hours,
+               is_24_hours = EXCLUDED.is_24_hours,
+               source = EXCLUDED.source,
                verification_status = 'APPROVED',
                updated_at = NOW()
-         RETURNING pharmacy_id`,
+         RETURNING pharmacy_id, owner_id`,
         [
-          hubOwnerId,
-          hub.pharmacyName,
-          hub.license,
-          hub.address,
-          hub.city,
-          hub.country,
-          hub.lat,
-          hub.lng,
+          hubConfigs.map((h) => userIdByEmail.get(h.email)),
+          hubConfigs.map((h) => h.pharmacyName),
+          hubConfigs.map((h) => h.license),
+          hubConfigs.map((h) => h.address),
+          hubConfigs.map((h) => h.city),
+          hubConfigs.map((h) => h.state || null),
+          hubConfigs.map((h) => h.pincode || null),
+          hubConfigs.map((h) => h.country),
+          hubConfigs.map((h) => h.phone || null),
+          hubConfigs.map((h) => h.lat),
+          hubConfigs.map((h) => h.lng),
+          hubConfigs.map((h) => h.openingHours),
+          hubConfigs.map((h) => Boolean(h.is24Hours)),
+          source,
         ]
       );
-      const hubPharmId = hubPharmRes.rows[0].pharmacy_id;
+      const pharmIdByOwner = new Map(pharmRes.rows.map((r) => [r.owner_id, r.pharmacy_id]));
 
-      for (let mPos = 0; mPos < hub.stockIndices.length; mPos += 1) {
-        const medIdx = hub.stockIndices[mPos];
-        const med = medicineRows[medIdx];
-        if (!med) continue;
-        const batch = `GL-${hub.slug.toUpperCase().slice(0, 4)}-${medIdx + 1}`;
-        const price = Number((28 + ((medIdx * 13 + hIdx * 7) % 190)).toFixed(2));
-        const qty = hub.stockQtyOverride ?? (20 + ((medIdx * 5 + hIdx * 3) % 45));
-        const expiry = futureDate(240 + ((medIdx * 11 + hIdx * 9) % 240));
+      const invPharmIds = [];
+      const invMedIds = [];
+      const invBatches = [];
+      const invExpiries = [];
+      const invPrices = [];
+      const invQtys = [];
 
+      for (const h of hubConfigs) {
+        const pharmId = pharmIdByOwner.get(userIdByEmail.get(h.email));
+        for (const item of h.stockItems) {
+          const med = medicineRows[item.medIdx];
+          if (!med) continue;
+          invPharmIds.push(pharmId);
+          invMedIds.push(med.medicine_id);
+          invBatches.push(item.batch);
+          invExpiries.push(item.expiry);
+          invPrices.push(item.price);
+          invQtys.push(item.qty);
+        }
+      }
+
+      if (invPharmIds.length > 0) {
         const invRes = await client.query(
           `INSERT INTO pharmacy_inventory (
              pharmacy_id, medicine_id, batch_number, expiry_date, unit_price, stock_qty, reserved_qty, is_available
            )
-           VALUES ($1, $2, $3, $4, $5, $6, 0, TRUE)
-           ON CONFLICT (pharmacy_id, medicine_id, batch_number) DO NOTHING
-           RETURNING inventory_id`,
-          [hubPharmId, med.medicine_id, batch, expiry, price, qty]
+           SELECT t.pharmacy_id, t.medicine_id, t.batch_number, t.expiry_date, t.unit_price, t.stock_qty, 0, TRUE
+           FROM UNNEST(
+             $1::int[], $2::int[], $3::text[], $4::date[], $5::numeric[], $6::int[]
+           ) AS t(pharmacy_id, medicine_id, batch_number, expiry_date, unit_price, stock_qty)
+           ON CONFLICT (pharmacy_id, medicine_id, batch_number) DO UPDATE
+             SET unit_price = EXCLUDED.unit_price,
+                 updated_at = NOW()
+           RETURNING inventory_id, stock_qty`,
+          [invPharmIds, invMedIds, invBatches, invExpiries, invPrices, invQtys]
         );
-        if (invRes.rowCount > 0) {
+
+        const positiveRows = invRes.rows.filter((r) => Number(r.stock_qty) > 0);
+        if (positiveRows.length > 0) {
           await client.query(
             `INSERT INTO stock_transactions (inventory_id, type, qty_change, notes)
-             VALUES ($1, 'MANUAL_REFILL', $2, 'Global hub seed stock')`,
-            [invRes.rows[0].inventory_id, qty]
+             SELECT t.inventory_id, 'MANUAL_REFILL', t.qty_change, $3
+             FROM UNNEST($1::int[], $2::int[]) AS t(inventory_id, qty_change)
+             WHERE NOT EXISTS (
+               SELECT 1 FROM stock_transactions st
+               WHERE st.inventory_id = t.inventory_id AND st.notes = $3
+             )`,
+            [
+              positiveRows.map((r) => r.inventory_id),
+              positiveRows.map((r) => r.stock_qty),
+              txnNote,
+            ]
           );
         }
       }
     }
+
+    // Global approved pharmacy hubs across all continents (source='partner')
+    await seedHubBatch(
+      GLOBAL_PHARMACY_HUBS.map((hub, hIdx) => ({
+        ...hub,
+        email: `hub.${hub.slug}@medifind.local`,
+        openingHours: hIdx % 4 === 0 ? '24 Hours' : '08:00-22:00',
+        is24Hours: hIdx % 4 === 0,
+        stockItems: hub.stockIndices.map((medIdx) => ({
+          medIdx,
+          batch: `GL-${hub.slug.toUpperCase().slice(0, 4)}-${medIdx + 1}`,
+          price: Number((28 + ((medIdx * 13 + hIdx * 7) % 190)).toFixed(2)),
+          qty: hub.stockQtyOverride ?? (20 + ((medIdx * 5 + hIdx * 3) % 45)),
+          expiry: futureDate(240 + ((medIdx * 11 + hIdx * 9) % 240)),
+        })),
+      })),
+      { source: 'partner', txnNote: 'Global hub seed stock' }
+    );
+
+    // Remove any stale Coimbatore-only demo users/pharmacies from earlier staging run
+    await client.query(
+      "DELETE FROM users WHERE email LIKE 'hub.cbe_%@medifind.local'"
+    );
+
+    // Clearly flagged source='demo' pharmacies across ALL 28 States + 8 Union Territories of India
+    await seedHubBatch(
+      INDIA_DEMO_HUBS.map((hub, iIdx) => ({
+        ...hub,
+        email: `hub.in_${hub.slug}@medifind.local`,
+        stockItems: hub.items.map((item) => ({
+          medIdx: item.idx,
+          batch: `IN-${hub.slug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)}-${item.idx + 1}`,
+          price: item.price,
+          qty: item.qty,
+          expiry: futureDate(220 + ((item.idx * 13 + iIdx * 11) % 240)),
+        })),
+      })),
+      { source: 'demo', txnNote: 'Pan-India demo hub seed stock' }
+    );
 
     const existingMeds = await client.query(
       'SELECT patient_med_id, schedule_times FROM patient_medicines WHERE patient_id = $1',
@@ -604,7 +711,7 @@ async function seedDatabase({ reset = true } = {}) {
 
     await client.query('COMMIT');
     console.log(
-      `Seed completed: 6 demo accounts + ${GLOBAL_PHARMACY_HUBS.length} global hub owners (all Password123!), ${2 + GLOBAL_PHARMACY_HUBS.length} approved + 1 pending pharmacies, ${MEDICINES_SEED.length} medicines.`
+      `Seed completed: 6 demo accounts + ${GLOBAL_PHARMACY_HUBS.length + INDIA_DEMO_HUBS.length} hub owners (all Password123!), ${2 + GLOBAL_PHARMACY_HUBS.length + INDIA_DEMO_HUBS.length} approved (${INDIA_DEMO_HUBS.length} pan-India demo) + 1 pending pharmacies, ${MEDICINES_SEED.length} medicines.`
     );
   } catch (err) {
     await client.query('ROLLBACK');
@@ -615,7 +722,8 @@ async function seedDatabase({ reset = true } = {}) {
 }
 
 if (require.main === module) {
-  seedDatabase({ reset: true })
+  const shouldReset = !process.argv.includes('--append') && !process.argv.includes('--no-reset');
+  seedDatabase({ reset: shouldReset })
     .then(() => pool.end())
     .catch((err) => {
       console.error('Seed failed:', err);

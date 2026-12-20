@@ -91,6 +91,41 @@
             "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
             "url": "{{baseUrl}}/reservations/mine"
           }
+        },
+        {
+          "name": "Nearby Pharmacies (Pan-India)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/pharmacies/nearby?lat=22.5937&lng=78.9629&country=IN&limit=300&sort=nearest"
+          }
+        },
+        {
+          "name": "Pharmacies In-Bounds (Pan-India)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/pharmacies/in-bounds?minLat=6.5&minLng=68.1&maxLat=37.1&maxLng=97.4&country=IN&limit=300"
+          }
+        },
+        {
+          "name": "List Indian States & UTs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/locations/states"
+          }
+        },
+        {
+          "name": "Geocode India City or PIN",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/locations/geocode?q=194101"
+          }
+        },
+        {
+          "name": "Autocomplete Suggestions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/medicines/suggest?q=Paracetmol"
+          }
         }
       ]
     },

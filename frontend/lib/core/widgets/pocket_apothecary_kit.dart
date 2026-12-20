@@ -23,7 +23,7 @@ final patientScanTriggerProvider =
 final pharmacistScanTriggerProvider =
     StateProvider<({int seq, bool fromCamera})?>((ref) => null);
 
-/// Shows compact app release info (`v1.0.0`), theme switcher, and sign-out in a modal sheet.
+/// Shows compact app release info (`v1.1.0`), theme switcher, and sign-out in a modal sheet.
 Future<void> showPocketInfoSheet(
   BuildContext context, {
   required String roleLabel,

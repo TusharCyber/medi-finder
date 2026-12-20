@@ -9,6 +9,7 @@ const { asyncHandler } = require('../utils/asyncHandler');
 const { AppError } = require('../utils/errors');
 const { safeString, positiveIntId, sanitizeText } = require('../utils/sanitize');
 const { matchesMedicineQuery } = require('../utils/medicineMatch');
+const { isTrgmEnabled } = require('../utils/geospatial');
 
 const router = express.Router();
 
@@ -278,6 +279,77 @@ router.get(
       'SELECT * FROM medicines ORDER BY brand_name ASC, strength ASC'
     );
     return res.json({ medicines: result.rows });
+  })
+);
+
+// Typo-tolerant medicine & area autocomplete suggestions for the map search bar
+router.get(
+  '/suggest',
+  bulkSearchLimiter,
+  asyncHandler(async (req, res) => {
+    const q = typeof req.query.q === 'string' ? sanitizeText(req.query.q).trim().slice(0, 100) : '';
+    if (!q) {
+      const [medsRes, citiesRes] = await Promise.all([
+        pool.query(
+          `SELECT medicine_id, brand_name, generic_salt, strength, dosage_form
+           FROM medicines
+           ORDER BY brand_name ASC
+           LIMIT 10`
+        ),
+        pool.query(
+          `SELECT DISTINCT city
+           FROM pharmacies
+           WHERE verification_status = 'APPROVED' AND city IS NOT NULL AND TRIM(city) <> ''
+           ORDER BY city ASC
+           LIMIT 10`
+        ),
+      ]);
+      return res.json({
+        medicines: medsRes.rows,
+        areas: citiesRes.rows.map((r) => r.city),
+      });
+    }
+
+    const pattern = `%${q}%`;
+    const trgm = await isTrgmEnabled();
+
+    const medsQuery = trgm
+      ? pool.query(
+          `SELECT medicine_id, brand_name, generic_salt, strength, dosage_form,
+                  GREATEST(similarity(brand_name, $1), similarity(generic_salt, $1)) AS score
+           FROM medicines
+           WHERE brand_name ILIKE $2
+              OR generic_salt ILIKE $2
+              OR similarity(brand_name, $1) > 0.2
+              OR similarity(generic_salt, $1) > 0.2
+           ORDER BY (brand_name ILIKE $2) DESC, score DESC, brand_name ASC
+           LIMIT 10`,
+          [q, pattern]
+        )
+      : pool.query(
+          `SELECT medicine_id, brand_name, generic_salt, strength, dosage_form
+           FROM medicines
+           WHERE brand_name ILIKE $1 OR generic_salt ILIKE $1
+           ORDER BY (LOWER(brand_name) LIKE LOWER($2)) DESC, brand_name ASC
+           LIMIT 10`,
+          [pattern, `${q}%`]
+        );
+
+    const areasQuery = pool.query(
+      `SELECT DISTINCT COALESCE(NULLIF(TRIM(city), ''), state, 'India') AS area
+       FROM pharmacies
+       WHERE verification_status = 'APPROVED'
+         AND (city ILIKE $1 OR state ILIKE $1 OR pincode ILIKE $1 OR address ILIKE $1 OR pharmacy_name ILIKE $1)
+       ORDER BY area ASC
+       LIMIT 8`,
+      [pattern]
+    );
+
+    const [medsRes, areasRes] = await Promise.all([medsQuery, areasQuery]);
+    return res.json({
+      medicines: medsRes.rows,
+      areas: areasRes.rows.map((r) => r.area),
+    });
   })
 );
 

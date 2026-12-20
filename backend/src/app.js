@@ -20,6 +20,7 @@ const billingRoutes = require('./routes/billing.routes');
 const { router: reminderRoutes } = require('./routes/reminder.routes');
 const adminRoutes = require('./routes/admin.routes');
 const ocrRoutes = require('./routes/ocr.routes');
+const locationRoutes = require('./routes/location.routes');
 
 const app = express();
 
@@ -62,6 +63,7 @@ app.use(
           'blob:',
           'https://tile.openstreetmap.org',
           'https://*.tile.openstreetmap.org',
+          'https://*.basemaps.cartocdn.com',
         ],
         mediaSrc: ["'self'", 'blob:'],
         connectSrc: [
@@ -69,6 +71,7 @@ app.use(
           'https://www.gstatic.com',
           'https://tile.openstreetmap.org',
           'https://*.tile.openstreetmap.org',
+          'https://*.basemaps.cartocdn.com',
         ],
         workerSrc: ["'self'", 'blob:'],
       },
@@ -126,6 +129,7 @@ app.use('/api/bills', billingRoutes);
 app.use('/api/reminders', reminderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/ocr', ocrRoutes);
+app.use('/api/locations', locationRoutes);
 
 // Serve Flutter Web release bundle when built
 const webBuildDir = path.resolve(__dirname, '../../frontend/build/web');
@@ -133,7 +137,7 @@ if (fs.existsSync(webBuildDir)) {
   app.use(
     express.static(webBuildDir, {
       setHeaders(res, filePath) {
-        if (path.basename(filePath) === 'index.html') {
+        if (['index.html', 'flutter_bootstrap.js', 'main.dart.js'].includes(path.basename(filePath))) {
           res.setHeader('Cache-Control', 'no-cache');
         }
       },
@@ -145,6 +149,15 @@ if (fs.existsSync(webBuildDir)) {
     }
     res.setHeader('Cache-Control', 'no-cache');
     return res.sendFile(path.join(webBuildDir, 'index.html'));
+  });
+} else {
+  app.get('/', (_req, res) => {
+    res.json({
+      status: 'ok',
+      service: 'medifind-remind-backend',
+      version: appVersion,
+      health: '/api/health',
+    });
   });
 }
 

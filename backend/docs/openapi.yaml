@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MediFind & Remind API
-  version: 1.0.0
+  version: 1.1.0
   description: Local Medicine Availability, 2-Hour Reservation, Billing, OCR Purchase Stocking, and Dose/Expiry Reminder API
 servers:
   - url: http://localhost:5001/api
@@ -367,3 +367,111 @@ paths:
       summary: Admin dashboard reports
       responses:
         '200': { description: Aggregated platform reports }
+  /pharmacies/nearby:
+    get:
+      summary: Find nearby approved pharmacies sorted by distance or lowest price (PostGIS/Haversine)
+      security: []
+      parameters:
+        - in: query
+          name: lat
+          schema: { type: number }
+        - in: query
+          name: lng
+          schema: { type: number }
+        - in: query
+          name: radius_km
+          schema: { type: string }
+        - in: query
+          name: country
+          schema: { type: string, default: IN }
+        - in: query
+          name: state
+          schema: { type: string }
+        - in: query
+          name: pincode
+          schema: { type: string }
+        - in: query
+          name: medicine_id
+          schema: { type: integer }
+        - in: query
+          name: in_stock_only
+          schema: { type: boolean }
+        - in: query
+          name: open_now
+          schema: { type: boolean }
+        - in: query
+          name: include_directory
+          schema: { type: boolean }
+        - in: query
+          name: sort
+          schema: { type: string, enum: [nearest, lowest_price] }
+        - in: query
+          name: limit
+          schema: { type: integer }
+      responses:
+        '200': { description: Nearby approved pharmacies with source, state, pincode, stock_status and opening hours }
+  /pharmacies/in-bounds:
+    get:
+      summary: Find approved pharmacies inside map viewport bounding box (optional zoomed-in OSM directory discovery)
+      security: []
+      parameters:
+        - in: query
+          name: minLat
+          required: true
+          schema: { type: number }
+        - in: query
+          name: minLng
+          required: true
+          schema: { type: number }
+        - in: query
+          name: maxLat
+          required: true
+          schema: { type: number }
+        - in: query
+          name: maxLng
+          required: true
+          schema: { type: number }
+        - in: query
+          name: country
+          schema: { type: string, default: IN }
+        - in: query
+          name: state
+          schema: { type: string }
+        - in: query
+          name: pincode
+          schema: { type: string }
+        - in: query
+          name: include_directory
+          schema: { type: boolean }
+        - in: query
+          name: limit
+          schema: { type: integer }
+      responses:
+        '200': { description: Pharmacies inside bounding box }
+  /locations/states:
+    get:
+      summary: List all seeded Indian states & UTs with pharmacy counts and centroids
+      security: []
+      responses:
+        '200': { description: Pan-India state & UT summary }
+  /locations/geocode:
+    get:
+      summary: Search Indian city, town, district, or 6-digit PIN code
+      security: []
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Matching place/PIN coordinates }
+  /medicines/suggest:
+    get:
+      summary: Typo-tolerant medicine & area autocomplete suggestions
+      security: []
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+      responses:
+        '200': { description: Matching medicine and area suggestions }
