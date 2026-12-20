@@ -419,6 +419,21 @@ describe('MediFind & Remind Backend Integration Tests', () => {
       expect(reportsRes.status).toBe(200);
       expect(reportsRes.body.pharmacies_by_status.APPROVED).toBeGreaterThanOrEqual(22);
       expect(reportsRes.body.pharmacies_by_status.PENDING).toBe(1);
+
+      const sales = reportsRes.body.sales_summary;
+      expect(typeof sales.total_bills).toBe('number');
+      expect(typeof sales.total_revenue).toBe('number');
+      expect(typeof sales.bills_last_30d).toBe('number');
+      expect(typeof sales.revenue_last_30d).toBe('number');
+      expect(sales.total_bills).toBeGreaterThan(0);
+      expect(sales.total_revenue).toBeGreaterThan(0);
+
+      expect(reportsRes.body.top_medicines.length).toBeGreaterThan(0);
+      const topMed = reportsRes.body.top_medicines[0];
+      expect(typeof topMed.medicine_id).toBe('number');
+      expect(typeof topMed.total_units_sold).toBe('number');
+      expect(typeof topMed.total_sales_amount).toBe('number');
+      expect(topMed.total_sales_amount).toBeGreaterThan(0);
     });
   });
 

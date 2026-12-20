@@ -170,20 +170,50 @@ router.get(
       ),
     ]);
 
+    const toFiniteNumber = (val) => {
+      const n = Number(val);
+      return Number.isFinite(n) ? n : 0;
+    };
+    const toFiniteInt = (val) => Math.trunc(toFiniteNumber(val));
+
     const pharmaciesByStatus = {
       PENDING: 0,
       APPROVED: 0,
       REJECTED: 0,
     };
     for (const row of statusRes.rows) {
-      pharmaciesByStatus[row.verification_status] = row.count;
+      pharmaciesByStatus[row.verification_status] = toFiniteInt(row.count);
     }
+
+    const rawSales = salesRes.rows[0] || {};
+    const salesSummary = {
+      total_bills: toFiniteInt(rawSales.total_bills),
+      total_revenue: toFiniteNumber(rawSales.total_revenue),
+      bills_last_30d: toFiniteInt(rawSales.bills_last_30d),
+      revenue_last_30d: toFiniteNumber(rawSales.revenue_last_30d),
+    };
+
+    const topMedicines = topMedsRes.rows.map((row) => ({
+      ...row,
+      medicine_id: toFiniteInt(row.medicine_id),
+      total_units_sold: toFiniteInt(row.total_units_sold),
+      total_sales_amount: toFiniteNumber(row.total_sales_amount),
+    }));
+
+    const expiringStock = expiringRes.rows.map((row) => ({
+      ...row,
+      inventory_id: toFiniteInt(row.inventory_id),
+      stock_qty: toFiniteInt(row.stock_qty),
+      reserved_qty: toFiniteInt(row.reserved_qty),
+      pharmacy_id: toFiniteInt(row.pharmacy_id),
+      medicine_id: toFiniteInt(row.medicine_id),
+    }));
 
     res.json({
       pharmacies_by_status: pharmaciesByStatus,
-      sales_summary: salesRes.rows[0],
-      top_medicines: topMedsRes.rows,
-      expiring_stock: expiringRes.rows,
+      sales_summary: salesSummary,
+      top_medicines: topMedicines,
+      expiring_stock: expiringStock,
     });
   })
 );
