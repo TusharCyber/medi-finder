@@ -248,7 +248,18 @@ class _PharmacistShellState extends ConsumerState<PharmacistShell> {
                     ),
                     const SizedBox(height: 12),
                     StatusBadge(status: status, showPulse: true),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 8),
+                    if (_pharmacy!['license_check_status'] != null)
+                      Text(
+                        'License Check: ${_pharmacy!['license_check_status']}${_pharmacy!['has_license_document'] == true ? ' • Certificate on file' : ' • No certificate attached'}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: palette.primary,
+                        ),
+                      ),
+                    const SizedBox(height: 12),
                     Text(
                       status == 'REJECTED'
                           ? 'Your pharmacy application was rejected${_pharmacy!['rejection_reason'] != null ? ': ${_pharmacy!['rejection_reason']}' : '.'}'
@@ -256,11 +267,54 @@ class _PharmacistShellState extends ConsumerState<PharmacistShell> {
                       textAlign: TextAlign.center,
                       style: TextStyle(color: palette.textSecondary),
                     ),
+                    if ((_pharmacy!['license_check_notes'] ?? '')
+                        .toString()
+                        .trim()
+                        .isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        (_pharmacy!['license_check_notes'] ?? '').toString(),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 22),
-                    GradientActionButton(
-                      onPressed: _checkPharmacy,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Refresh Status'),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        GradientActionButton(
+                          onPressed: _checkPharmacy,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Refresh Status'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (ctx) => Scaffold(
+                                  appBar: AppBar(
+                                    title: const Text('Edit & Resubmit License'),
+                                  ),
+                                  body: RegisterPharmacyScreen(
+                                    initialPharmacy: _pharmacy,
+                                    onRegistered: () {
+                                      Navigator.of(ctx).pop();
+                                      _checkPharmacy();
+                                    },
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.edit_document),
+                          label: const Text('Edit & Resubmit License'),
+                        ),
+                      ],
                     ),
                   ],
                 ),

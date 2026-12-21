@@ -6,84 +6,463 @@ const { validate } = require('../middleware/validate');
 const { asyncHandler } = require('../utils/asyncHandler');
 const { AppError } = require('../utils/errors');
 const { optionalSafeString, positiveIntId } = require('../utils/sanitize');
+const { getStateLicensePortalUrl } = require('../config/stateLicensePortals');
+const {
+  comparableLicenseKey,
+  evaluateLicensePreChecks,
+} = require('../services/licenseVerification.service');
 
 const router = express.Router();
+
+const CHECK_STATUS_VALUES = [
+  'UNVERIFIED',
+  'FORMAT_VALID',
+  'FORMAT_INVALID',
+  'DUPLICATE',
+  'EXPIRED',
+  'GENUINE',
+  'NOT_GENUINE',
+  'NEEDS_MANUAL_REVIEW',
+];
+
+const FLAGGED_CHECK_STATUSES = [
+  'FORMAT_INVALID',
+  'DUPLICATE',
+  'EXPIRED',
+  'NOT_GENUINE',
+  'NEEDS_MANUAL_REVIEW',
+];
 
 const verifySchema = z.object({
   status: z.enum(['APPROVED', 'REJECTED']),
   rejection_reason: optionalSafeString(500),
+  override_unverified: z.boolean().optional(),
+  override_notes: optionalSafeString(1000),
+  notes: optionalSafeString(1000),
 });
 
 const rejectSchema = z.object({
   rejection_reason: optionalSafeString(500),
+  notes: optionalSafeString(500),
+});
+
+const approveSchema = z
+  .object({
+    override_unverified: z.boolean().optional(),
+    override_notes: optionalSafeString(1000),
+    notes: optionalSafeString(1000),
+  })
+  .optional()
+  .default({});
+
+const verdictSchema = z.object({
+  verdict: z.enum(['GENUINE', 'NOT_GENUINE']),
+  notes: optionalSafeString(1000),
 });
 
 const pharmacyIdParam = z.object({
   pharmacyId: positiveIntId,
 });
 
-// ADMIN: List pharmacies (optionally filtered by status=PENDING|APPROVED|REJECTED)
+function enrichPharmacyRow(row) {
+  return {
+    ...row,
+    has_license_document: Boolean(row.has_license_document),
+    official_portal_url: getStateLicensePortalUrl(row.state),
+  };
+}
+
+// ADMIN: List pharmacies (optionally filtered by status and/or check_status=FLAGGED|<status>)
 router.get(
   '/pharmacies',
   authenticate,
   authorize('ADMIN'),
   asyncHandler(async (req, res) => {
-    const status = typeof req.query.status === 'string' ? req.query.status.trim() : null;
+    const status = typeof req.query.status === 'string' ? req.query.status.trim().toUpperCase() : '';
+    const checkStatus =
+      typeof req.query.check_status === 'string' ? req.query.check_status.trim().toUpperCase() : '';
+
     const params = [];
-    let where = '';
+    const conditions = [];
+
     if (status && ['PENDING', 'APPROVED', 'REJECTED'].includes(status)) {
       params.push(status);
-      where = 'WHERE p.verification_status = $1';
+      conditions.push(`p.verification_status = $${params.length}`);
     }
+
+    if (checkStatus === 'FLAGGED') {
+      params.push(FLAGGED_CHECK_STATUSES);
+      conditions.push(`p.license_check_status = ANY($${params.length}::text[])`);
+    } else if (checkStatus && CHECK_STATUS_VALUES.includes(checkStatus)) {
+      params.push(checkStatus);
+      conditions.push(`p.license_check_status = $${params.length}`);
+    }
+
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const result = await pool.query(
       `SELECT p.*,
               u.full_name AS owner_name,
               u.email AS owner_email,
-              u.phone AS owner_phone
-       FROM pharmacies p
-       JOIN users u ON u.user_id = p.owner_id
-       ${where}
-       ORDER BY p.created_at DESC`,
+              u.phone AS owner_phone,
+              vu.full_name AS verified_by_name,
+              (d.pharmacy_id IS NOT NULL) AS has_license_document,
+              d.file_name AS license_doc_file_name,
+              d.mime_type AS license_doc_mime_type,
+              d.file_size_bytes AS license_doc_size_bytes,
+              d.file_sha256 AS license_doc_sha256,
+              d.uploaded_at AS license_doc_uploaded_at
+         FROM pharmacies p
+         JOIN users u ON u.user_id = p.owner_id
+         LEFT JOIN users vu ON vu.user_id = p.license_verified_by
+         LEFT JOIN pharmacy_license_documents d ON d.pharmacy_id = p.pharmacy_id
+        ${where}
+        ORDER BY
+          CASE p.verification_status WHEN 'PENDING' THEN 0 WHEN 'REJECTED' THEN 1 ELSE 2 END,
+          p.created_at DESC`,
       params
     );
 
-    res.json({ pharmacies: result.rows });
+    res.json({ pharmacies: result.rows.map(enrichPharmacyRow) });
   })
 );
 
-async function setVerificationStatus(pharmacyId, status, rejectionReason) {
-  const result = await pool.query(
-    `UPDATE pharmacies
-     SET verification_status = $1,
-         rejection_reason = $2,
-         updated_at = NOW()
-     WHERE pharmacy_id = $3
-     RETURNING *`,
-    [status, status === 'REJECTED' ? rejectionReason || null : null, pharmacyId]
-  );
+// ADMIN: Run auto format, duplicate, expiry, and OCR pre-checks (never auto-approves or sets GENUINE)
+router.post(
+  '/pharmacies/:pharmacyId/verify-license',
+  authenticate,
+  authorize('ADMIN'),
+  validate(pharmacyIdParam, 'params'),
+  asyncHandler(async (req, res) => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query(
+        'SELECT * FROM pharmacies WHERE pharmacy_id = $1 FOR UPDATE',
+        [req.params.pharmacyId]
+      );
+      if (existing.rowCount === 0) {
+        throw new AppError(404, 'Pharmacy not found', 'NOT_FOUND');
+      }
 
-  if (result.rowCount === 0) {
-    throw new AppError(404, 'Pharmacy not found', 'NOT_FOUND');
+      const preCheck = await evaluateLicensePreChecks(client, existing.rows[0], { runOcr: true });
+      await client.query(
+        `INSERT INTO license_verification_logs (
+           pharmacy_id, actor_user_id, action, check_status_after, notes, details
+         )
+         VALUES ($1, $2, 'AUTO_CHECK', $3, $4, $5::jsonb)`,
+        [
+          req.params.pharmacyId,
+          req.user.user_id,
+          preCheck.check_status,
+          preCheck.notes,
+          JSON.stringify(preCheck.details),
+        ]
+      );
+      await client.query('COMMIT');
+
+      res.json({
+        pharmacy: enrichPharmacyRow(preCheck.pharmacy),
+        license_check: {
+          check_status: preCheck.check_status,
+          check_mode: preCheck.check_mode,
+          notes: preCheck.notes,
+          details: preCheck.details,
+        },
+      });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+// ADMIN: Record manual verification verdict (GENUINE | NOT_GENUINE) after official portal check
+router.patch(
+  '/pharmacies/:pharmacyId/license-verdict',
+  authenticate,
+  authorize('ADMIN'),
+  validate(pharmacyIdParam, 'params'),
+  validate(verdictSchema),
+  asyncHandler(async (req, res) => {
+    const { verdict } = req.body;
+    const notes = typeof req.body.notes === 'string' ? req.body.notes.trim() : '';
+
+    if (verdict === 'NOT_GENUINE' && notes.length < 5) {
+      throw new AppError(
+        400,
+        'Detailed notes (minimum 5 characters) are required when marking a license NOT_GENUINE.',
+        'NOTES_REQUIRED'
+      );
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query(
+        'SELECT * FROM pharmacies WHERE pharmacy_id = $1 FOR UPDATE',
+        [req.params.pharmacyId]
+      );
+      if (existing.rowCount === 0) {
+        throw new AppError(404, 'Pharmacy not found', 'NOT_FOUND');
+      }
+
+      const finalNotes =
+        notes ||
+        'Manually marked GENUINE by Admin after official Drug Control verification.';
+
+      const updated = await client.query(
+        `UPDATE pharmacies
+            SET license_check_status = $1,
+                license_check_mode = 'MANUAL_PORTAL',
+                license_check_notes = $2,
+                license_verified_by = $3,
+                license_verified_at = NOW(),
+                updated_at = NOW()
+          WHERE pharmacy_id = $4
+          RETURNING *`,
+        [verdict, finalNotes, req.user.user_id, req.params.pharmacyId]
+      );
+
+      await client.query(
+        `INSERT INTO license_verification_logs (
+           pharmacy_id, actor_user_id, action, check_status_after, notes, details
+         )
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+        [
+          req.params.pharmacyId,
+          req.user.user_id,
+          verdict === 'GENUINE' ? 'MARK_GENUINE' : 'MARK_NOT_GENUINE',
+          verdict,
+          finalNotes,
+          JSON.stringify({ check_mode: 'MANUAL_PORTAL' }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      res.json({ pharmacy: enrichPharmacyRow(updated.rows[0]) });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+// ADMIN: Stream uploaded pharmacy license document (JPG, PNG, or PDF)
+router.get(
+  '/pharmacies/:pharmacyId/license-document',
+  authenticate,
+  authorize('ADMIN'),
+  validate(pharmacyIdParam, 'params'),
+  asyncHandler(async (req, res) => {
+    const result = await pool.query(
+      `SELECT file_name, mime_type, file_size_bytes, file_sha256, file_data
+         FROM pharmacy_license_documents
+        WHERE pharmacy_id = $1`,
+      [req.params.pharmacyId]
+    );
+    if (result.rowCount === 0) {
+      throw new AppError(404, 'No license certificate document found for this pharmacy', 'NOT_FOUND');
+    }
+    const doc = result.rows[0];
+    const safeFileName = String(doc.file_name || 'license_certificate').replace(/["\r\n]/g, '_');
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Type', doc.mime_type);
+    res.setHeader('Content-Disposition', `inline; filename="${safeFileName}"`);
+    res.setHeader('Content-Length', String(doc.file_size_bytes));
+    res.send(doc.file_data);
+  })
+);
+
+// ADMIN: List chronological license verification & approval audit trail
+router.get(
+  '/pharmacies/:pharmacyId/license-logs',
+  authenticate,
+  authorize('ADMIN'),
+  validate(pharmacyIdParam, 'params'),
+  asyncHandler(async (req, res) => {
+    const exists = await pool.query(
+      'SELECT pharmacy_id FROM pharmacies WHERE pharmacy_id = $1',
+      [req.params.pharmacyId]
+    );
+    if (exists.rowCount === 0) {
+      throw new AppError(404, 'Pharmacy not found', 'NOT_FOUND');
+    }
+
+    const result = await pool.query(
+      `SELECT l.log_id,
+              l.pharmacy_id,
+              l.actor_user_id,
+              u.full_name AS actor_name,
+              u.email AS actor_email,
+              u.role AS actor_role,
+              l.action,
+              l.check_status_after,
+              l.notes,
+              l.details,
+              l.created_at
+         FROM license_verification_logs l
+         LEFT JOIN users u ON u.user_id = l.actor_user_id
+        WHERE l.pharmacy_id = $1
+        ORDER BY l.created_at DESC, l.log_id DESC`,
+      [req.params.pharmacyId]
+    );
+
+    res.json({ logs: result.rows });
+  })
+);
+
+async function setVerificationStatus({
+  pharmacyId,
+  actorUserId,
+  status,
+  rejectionReason,
+  overrideUnverified = false,
+  overrideNotes = '',
+}) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const currentRes = await client.query(
+      'SELECT * FROM pharmacies WHERE pharmacy_id = $1 FOR UPDATE',
+      [pharmacyId]
+    );
+    if (currentRes.rowCount === 0) {
+      throw new AppError(404, 'Pharmacy not found', 'NOT_FOUND');
+    }
+    const pharmacy = currentRes.rows[0];
+
+    let logAction = status === 'APPROVED' ? 'APPROVE' : 'REJECT';
+    let logNotes = null;
+
+    if (status === 'REJECTED') {
+      const cleanReason = typeof rejectionReason === 'string' ? rejectionReason.trim() : '';
+      if (cleanReason.length < 3) {
+        throw new AppError(
+          400,
+          'A clear rejection reason (minimum 3 characters) is required when rejecting a pharmacy.',
+          'REJECTION_REASON_REQUIRED'
+        );
+      }
+      logNotes = cleanReason;
+    } else if (status === 'APPROVED') {
+      const compKey = comparableLicenseKey(pharmacy.license_number || '');
+      if (compKey) {
+        const dupApproved = await client.query(
+          `SELECT pharmacy_id, pharmacy_name
+             FROM pharmacies
+            WHERE pharmacy_id <> $1
+              AND verification_status = 'APPROVED'
+              AND UPPER(REGEXP_REPLACE(license_number, '[^A-Za-z0-9]', '', 'g')) = $2
+            LIMIT 1`,
+          [pharmacyId, compKey]
+        );
+        if (dupApproved.rowCount > 0) {
+          throw new AppError(
+            409,
+            `License number conflicts with already APPROVED pharmacy #${dupApproved.rows[0].pharmacy_id} (${dupApproved.rows[0].pharmacy_name}).`,
+            'DUPLICATE_APPROVED_LICENSE'
+          );
+        }
+      }
+
+      const cleanOverrideNotes = typeof overrideNotes === 'string' ? overrideNotes.trim() : '';
+      if (pharmacy.license_check_status !== 'GENUINE') {
+        if (!overrideUnverified || cleanOverrideNotes.length < 5) {
+          throw new AppError(
+            400,
+            'Pharmacy license has not been manually verified as GENUINE. Mark it GENUINE first or provide override_unverified=true with override_notes (minimum 5 characters).',
+            'LICENSE_VERIFICATION_REQUIRED'
+          );
+        }
+        logAction = 'APPROVE_OVERRIDE';
+        logNotes = `Approved via Admin override (status was ${pharmacy.license_check_status}): ${cleanOverrideNotes}`;
+      } else {
+        logNotes = 'Approved by Admin after GENUINE license verification.';
+      }
+    }
+
+    const updated = await client.query(
+      `UPDATE pharmacies
+       SET verification_status = $1,
+           rejection_reason = $2,
+           updated_at = NOW()
+       WHERE pharmacy_id = $3
+       RETURNING *`,
+      [status, status === 'REJECTED' ? logNotes : null, pharmacyId]
+    );
+
+    await client.query(
+      `INSERT INTO license_verification_logs (
+         pharmacy_id, actor_user_id, action, check_status_after, notes, details
+       )
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+      [
+        pharmacyId,
+        actorUserId,
+        logAction,
+        updated.rows[0].license_check_status,
+        logNotes,
+        JSON.stringify({
+          verification_status_after: status,
+          override_unverified: Boolean(overrideUnverified),
+        }),
+      ]
+    );
+
+    await client.query('COMMIT');
+    return enrichPharmacyRow(updated.rows[0]);
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if (err && err.code === '23505') {
+      throw new AppError(
+        409,
+        'License number conflicts with an already APPROVED pharmacy.',
+        'DUPLICATE_APPROVED_LICENSE'
+      );
+    }
+    throw err;
+  } finally {
+    client.release();
   }
-  return result.rows[0];
 }
 
-// ADMIN: Approve or reject pharmacy
+async function handleStatusChange(req, res) {
+  const pharmacy = await setVerificationStatus({
+    pharmacyId: req.params.pharmacyId,
+    actorUserId: req.user.user_id,
+    status: req.body.status,
+    rejectionReason: req.body.rejection_reason || req.body.notes,
+    overrideUnverified: Boolean(req.body.override_unverified),
+    overrideNotes: req.body.override_notes || req.body.notes || '',
+  });
+  res.json({ pharmacy });
+}
+
+// ADMIN: Approve or reject pharmacy (/verify preserved + /status alias)
 router.patch(
   '/pharmacies/:pharmacyId/verify',
   authenticate,
   authorize('ADMIN'),
   validate(pharmacyIdParam, 'params'),
   validate(verifySchema),
-  asyncHandler(async (req, res) => {
-    const pharmacy = await setVerificationStatus(
-      req.params.pharmacyId,
-      req.body.status,
-      req.body.rejection_reason
-    );
-    res.json({ pharmacy });
-  })
+  asyncHandler(handleStatusChange)
+);
+
+router.patch(
+  '/pharmacies/:pharmacyId/status',
+  authenticate,
+  authorize('ADMIN'),
+  validate(pharmacyIdParam, 'params'),
+  validate(verifySchema),
+  asyncHandler(handleStatusChange)
 );
 
 router.post(
@@ -91,8 +470,16 @@ router.post(
   authenticate,
   authorize('ADMIN'),
   validate(pharmacyIdParam, 'params'),
+  validate(approveSchema),
   asyncHandler(async (req, res) => {
-    const pharmacy = await setVerificationStatus(req.params.pharmacyId, 'APPROVED', null);
+    const pharmacy = await setVerificationStatus({
+      pharmacyId: req.params.pharmacyId,
+      actorUserId: req.user.user_id,
+      status: 'APPROVED',
+      rejectionReason: null,
+      overrideUnverified: Boolean(req.body?.override_unverified),
+      overrideNotes: req.body?.override_notes || req.body?.notes || '',
+    });
     res.json({ pharmacy });
   })
 );
@@ -104,11 +491,12 @@ router.post(
   validate(pharmacyIdParam, 'params'),
   validate(rejectSchema),
   asyncHandler(async (req, res) => {
-    const pharmacy = await setVerificationStatus(
-      req.params.pharmacyId,
-      'REJECTED',
-      req.body?.rejection_reason || null
-    );
+    const pharmacy = await setVerificationStatus({
+      pharmacyId: req.params.pharmacyId,
+      actorUserId: req.user.user_id,
+      status: 'REJECTED',
+      rejectionReason: req.body?.rejection_reason || req.body?.notes || '',
+    });
     res.json({ pharmacy });
   })
 );

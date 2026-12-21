@@ -1,6 +1,5 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const Tesseract = require('tesseract.js');
 const { z } = require('zod');
 const env = require('../config/env');
 const pool = require('../db/pool');
@@ -8,6 +7,7 @@ const { authenticate } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { asyncHandler } = require('../utils/asyncHandler');
 const { AppError } = require('../utils/errors');
+const { recognizeImageText } = require('../utils/ocrImage');
 const {
   parseInvoiceFromText,
   parsePrescriptionFromText,
@@ -87,22 +87,6 @@ function decodeAndValidateImageBase64(input) {
   }
 
   return buffer;
-}
-
-async function recognizeImageText(buffer) {
-  if (process.env.VERCEL) {
-    const worker = await Tesseract.createWorker('eng', 1, {
-      cachePath: '/tmp',
-    });
-    try {
-      const result = await worker.recognize(buffer);
-      return result?.data?.text || '';
-    } finally {
-      await worker.terminate();
-    }
-  }
-  const result = await Tesseract.recognize(buffer, 'eng');
-  return result?.data?.text || '';
 }
 
 router.post(

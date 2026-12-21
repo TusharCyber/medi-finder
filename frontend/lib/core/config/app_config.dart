@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 class AppConfig {
-  static const String appVersion = '1.1.0';
+  static const String appVersion = '1.2.0';
 
   static const String _envApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',

@@ -1,6 +1,6 @@
 {
   "name": "medifind-remind-backend",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Local Medicine Availability and Reminder App - Node.js + Express + PostgreSQL 16 backend",
   "main": "src/server.js",
   "scripts": {

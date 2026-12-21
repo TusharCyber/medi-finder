@@ -119,7 +119,7 @@ class ClinicalAdaptiveShell extends StatelessWidget {
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 1200),
                             child: BotanicalTabSwitcher(
-                              index: selectedIndex,
+                              index: selectedIndex.clamp(0, screens.length - 1),
                               children: screens,
                             ),
                           ),
@@ -133,14 +133,15 @@ class ClinicalAdaptiveShell extends StatelessWidget {
           );
         }
 
-        final usesSliverHero = mobileSliverTabs.contains(selectedIndex);
+        final safeIndex = selectedIndex.clamp(0, screens.length - 1);
+        final usesSliverHero = mobileSliverTabs.contains(safeIndex);
 
         return Scaffold(
           extendBody: true,
           appBar: usesSliverHero
               ? null
               : AppBar(
-                  title: Text(titles[selectedIndex]),
+                  title: Text(titles[safeIndex]),
                   actions: [
                     ...extraActions,
                     if (userName != null && userName!.trim().isNotEmpty)
@@ -186,32 +187,34 @@ class ClinicalAdaptiveShell extends StatelessWidget {
                   ],
                 ),
           body: BotanicalTabSwitcher(
-            index: selectedIndex,
+            index: safeIndex,
             children: screens,
           ),
           bottomNavigationBar: (onCenterAction != null &&
                   centerActionIcon != null &&
                   centerActionLabel != null)
               ? SplitActionDock(
-                  selectedIndex: selectedIndex,
+                  selectedIndex: safeIndex,
                   destinations: destinations,
                   onDestinationSelected: onDestinationSelected,
                   centerIcon: centerActionIcon!,
                   centerLabel: centerActionLabel!,
                   onCenterAction: onCenterAction!,
                 )
-              : SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                    child: _MobileFrostedPillDock(
-                      selectedIndex: selectedIndex,
-                      destinations: destinations,
-                      onDestinationSelected: onDestinationSelected,
-                      disableAnim: disableAnim,
+              : destinations.length <= 1
+                  ? null
+                  : SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                        child: _MobileFrostedPillDock(
+                          selectedIndex: safeIndex,
+                          destinations: destinations,
+                          onDestinationSelected: onDestinationSelected,
+                          disableAnim: disableAnim,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
         );
       },
     );
@@ -323,8 +326,10 @@ class _DesktopSideRail extends StatelessWidget {
           ],
           const SizedBox(height: 20),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, navConstraints) {
+            child: destinations.length <= 1
+                ? const SizedBox.shrink()
+                : LayoutBuilder(
+                    builder: (context, navConstraints) {
                 const itemHeight = 52.0;
                 return Stack(
                   children: [

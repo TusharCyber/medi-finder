@@ -13,11 +13,11 @@ describe('v1.1.0 Pan-India Geospatial Map, States & Directory Tests', () => {
     await pool.end();
   });
 
-  test('GET /api/health returns version 1.1.0', async () => {
+  test('GET /api/health returns current package version (1.2.0)', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
-    expect(res.body.version).toBe('1.1.0');
+    expect(res.body.version).toBe('1.2.0');
   });
 
   test('Seed covers all 28 States and 8 Union Territories (36 total) within India bounds', async () => {

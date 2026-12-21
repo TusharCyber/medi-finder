@@ -21,7 +21,7 @@ const pool = new Pool({
   ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   max: process.env.VERCEL ? 5 : 20,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 10000,
+  connectionTimeoutMillis: process.env.VERCEL ? 25000 : 15000,
 });
 
 pool.on('error', (err) => {
