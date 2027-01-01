@@ -11,6 +11,9 @@ yarn-error.log*
 backend/.env
 backend/.env.*
 !backend/.env.example
+web/.env
+web/.env.*
+!web/.env.example
 *service-account*.json
 *firebase-adminsdk*.json
 backend/*.json
@@ -29,6 +32,14 @@ key.properties
 .vercel/
 **/.vercel/
 *.traineddata
+backend/.encrypted_storage/
+.encrypted_storage/
+
+# Next.js web portal & E2E artifacts
+web/.next/
+web/out/
+e2e/test-results/
+e2e/playwright-report/
 
 # Flutter / Dart / Android / iOS / macOS / Web
 .dart_tool/

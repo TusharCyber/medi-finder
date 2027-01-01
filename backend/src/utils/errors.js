@@ -82,7 +82,7 @@ function errorHandler(err, req, res, _next) {
       error: {
         code: 'VALIDATION_ERROR',
         message: 'Invalid request payload.',
-        details: err.errors,
+        details: err.issues || err.errors,
       },
     });
   }

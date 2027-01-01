@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/clinical_adaptive_shell.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/legal_dialogs.dart';
 import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
 import 'billing_screen.dart';
@@ -151,6 +152,11 @@ class _PharmacistShellState extends ConsumerState<PharmacistShell> {
               child: ThemeModeToggleButton(),
             ),
             IconButton(
+              tooltip: 'About & Legal',
+              icon: const Icon(Icons.info_outline_rounded),
+              onPressed: () => showLegalAboutDialog(context),
+            ),
+            IconButton(
               icon: const Icon(Icons.logout_rounded),
               onPressed: () => ref.read(authProvider.notifier).logout(),
             ),
@@ -168,6 +174,11 @@ class _PharmacistShellState extends ConsumerState<PharmacistShell> {
             const Padding(
               padding: EdgeInsets.only(right: 6),
               child: ThemeModeToggleButton(),
+            ),
+            IconButton(
+              tooltip: 'About & Legal',
+              icon: const Icon(Icons.info_outline_rounded),
+              onPressed: () => showLegalAboutDialog(context),
             ),
             IconButton(
               tooltip: 'Sign Out',
@@ -194,6 +205,11 @@ class _PharmacistShellState extends ConsumerState<PharmacistShell> {
             const Padding(
               padding: EdgeInsets.only(right: 6),
               child: ThemeModeToggleButton(),
+            ),
+            IconButton(
+              tooltip: 'About & Legal',
+              icon: const Icon(Icons.info_outline_rounded),
+              onPressed: () => showLegalAboutDialog(context),
             ),
             IconButton(
               tooltip: 'Sign Out',

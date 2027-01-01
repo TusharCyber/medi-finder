@@ -4,6 +4,7 @@ import '../../core/network/api_client.dart';
 import '../../core/providers/role_sync_providers.dart';
 import '../../core/services/ocr_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
@@ -634,7 +635,7 @@ class _PharmacistInvoiceScanScreenState
                                   ),
                                   ..._catalogue.map(
                                     (m) => DropdownMenuItem<int?>(
-                                      value: m['medicine_id'] as int,
+                                      value: safeInt(m['medicine_id']),
                                       child: Text(
                                           '${m['brand_name']} (${m['strength']})'),
                                     ),

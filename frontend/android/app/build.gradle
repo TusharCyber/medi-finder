@@ -4,14 +4,29 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+def doctorQrEnabled = (project.findProperty("ENABLE_DOCTOR_RX_QR") ?: System.getenv("ENABLE_DOCTOR_RX_QR") ?: "false").toString().toBoolean()
+if (project.hasProperty("dart-defines")) {
+    project.property("dart-defines").toString().split(",").each { entry ->
+        try {
+            def decoded = new String(entry.decodeBase64(), "UTF-8")
+            if (decoded == "ENABLE_DOCTOR_RX_QR=true") {
+                doctorQrEnabled = true
+            } else if (decoded == "ENABLE_DOCTOR_RX_QR=false") {
+                doctorQrEnabled = false
+            }
+        } catch (Exception ignored) {}
+    }
+}
+
 android {
     namespace = "com.medifind.remind"
-    compileSdk = 36
-    ndkVersion = flutter.ndkVersion
+    compileSdk = 37
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled = true
     }
 
     kotlinOptions {
@@ -21,14 +36,28 @@ android {
     defaultConfig {
         applicationId = "com.medifind.remind"
         minSdkVersion = flutter.minSdkVersion
-        targetSdk = 34
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders += [
+            appDomain: (project.findProperty("APP_DOMAIN") ?: System.getenv("APP_DOMAIN") ?: "medifind-remind.vercel.app")
+        ]
+    }
+
+    sourceSets {
+        debug {
+            manifest.srcFile(doctorQrEnabled ? "src/doctorQr/AndroidManifest.xml" : "src/parkedQr/AndroidManifest.xml")
+        }
+        release {
+            manifest.srcFile(doctorQrEnabled ? "src/doctorQr/AndroidManifest.xml" : "src/parkedQr/AndroidManifest.xml")
+        }
     }
 
     buildTypes {
         release {
             signingConfig = signingConfigs.debug
+            minifyEnabled true
+            shrinkResources true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -36,6 +65,10 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
 // Apply Google Services only when google-services.json is supplied by the developer

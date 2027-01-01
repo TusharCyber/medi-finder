@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/role_sync_providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/live_polling_mixin.dart';
 import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
+import '../auth/logout_dialog.dart';
 
 class PatientRemindersScreen extends ConsumerStatefulWidget {
   final int? patientIdForCaregiver;
@@ -356,7 +358,7 @@ class _PatientRemindersScreenState
             ...filteredDoses.asMap().entries.map((entry) {
               final idx = entry.key;
               final d = entry.value;
-              final logId = d['log_id'] as int;
+              final logId = safeInt(d['log_id']);
               final scheduled = (d['scheduled_for'] ?? '').toString();
               final hhmm = scheduled.length >= 16
                   ? scheduled.substring(11, 16)
@@ -594,7 +596,7 @@ class _PatientRemindersScreenState
                         icon: Icon(Icons.delete_outline,
                             color: palette.textSecondary),
                         onPressed: () =>
-                            _deletePatientMed(m['patient_med_id'] as int),
+                            _deletePatientMed(safeInt(m['patient_med_id'])),
                       ),
                     ],
                   ),
@@ -665,7 +667,7 @@ class _PatientRemindersScreenState
                   context,
                   roleLabel: 'Patient Portal',
                   userName: user?.fullName,
-                  onSignOut: () => ref.read(authProvider.notifier).logout(),
+                  onSignOut: () => confirmAndLogoutPatient(context, ref),
                 ),
               ),
             ],
@@ -809,7 +811,7 @@ class _PatientRemindersScreenState
             ...doses.asMap().entries.map((entry) {
               final idx = entry.key;
               final d = entry.value;
-              final logId = d['log_id'] as int;
+              final logId = safeInt(d['log_id']);
               final scheduled = (d['scheduled_for'] ?? '').toString();
               final hhmm = scheduled.length >= 16
                   ? scheduled.substring(11, 16)
@@ -1057,7 +1059,7 @@ class _PatientRemindersScreenState
                     icon: Icon(Icons.delete_outline,
                         color: palette.textSecondary),
                     onPressed: () =>
-                        _deletePatientMed(m['patient_med_id'] as int),
+                        _deletePatientMed(safeInt(m['patient_med_id'])),
                   ),
                 ],
               ),
@@ -1195,12 +1197,11 @@ class _AddPatientMedicineDialogState
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
+      if (!mounted) return;
       final err = ref.read(apiClientProvider).normalizeError(e);
       setState(() => _saving = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err.message)));
-      }
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(err.message)));
     }
   }
 
@@ -1226,7 +1227,7 @@ class _AddPatientMedicineDialogState
                 ),
                 ...widget.catalogue.map(
                   (m) => DropdownMenuItem<int?>(
-                    value: m['medicine_id'] as int,
+                    value: safeInt(m['medicine_id']),
                     child: Text('${m['brand_name']} (${m['strength']})'),
                   ),
                 ),

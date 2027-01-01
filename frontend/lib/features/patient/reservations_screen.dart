@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/role_sync_providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/live_polling_mixin.dart';
 import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
+import '../auth/logout_dialog.dart';
 
 class PatientReservationsScreen extends ConsumerStatefulWidget {
   const PatientReservationsScreen({super.key});
@@ -316,7 +318,7 @@ class _PatientReservationsScreenState
                                   ),
                                   OutlinedButton(
                                     onPressed: () => _cancelReservation(
-                                        r['reservation_id'] as int),
+                                        safeInt(r['reservation_id'])),
                                     style: OutlinedButton.styleFrom(
                                       foregroundColor: palette.coral,
                                       side: BorderSide(
@@ -388,7 +390,7 @@ class _PatientReservationsScreenState
                   context,
                   roleLabel: 'Patient Portal',
                   userName: user?.fullName,
-                  onSignOut: () => ref.read(authProvider.notifier).logout(),
+                  onSignOut: () => confirmAndLogoutPatient(context, ref),
                 ),
               ),
             ],
@@ -552,7 +554,7 @@ class _PatientReservationsScreenState
                                     ),
                                     OutlinedButton(
                                       onPressed: () => _cancelReservation(
-                                          r['reservation_id'] as int),
+                                          safeInt(r['reservation_id'])),
                                       style: OutlinedButton.styleFrom(
                                         foregroundColor: palette.coral,
                                         side: BorderSide(

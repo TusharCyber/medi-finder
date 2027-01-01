@@ -3,6 +3,17 @@ import '../network/api_client.dart';
 
 final sessionEpochProvider = StateProvider<int>((ref) => 0);
 
+/// Bridges "Find Nearby Stock" from claimed V2 Doctor Prescriptions into PatientSearchScreen.
+final patientSearchPrefillProvider =
+    StateProvider<({int seq, String query})?>((ref) => null);
+
+/// Programmatic tab switch request inside PatientShell (e.g., to Find Medicines or Doctor Rx).
+final patientTabTargetProvider =
+    StateProvider<({int seq, int tabIndex})?>((ref) => null);
+
+/// Pending deep-linked prescription QR token (e.g. `medifind://rx/claim/<token>`).
+final pendingRxDeepLinkProvider = StateProvider<String?>((ref) => null);
+
 // ---------------------------------------------------------------------------
 // 1. Patient Reservations Provider
 // ---------------------------------------------------------------------------

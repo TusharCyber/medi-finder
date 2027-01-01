@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/config/app_config.dart';
+import '../../core/widgets/legal_dialogs.dart';
+import '../../core/widgets/turnstile_widget.dart';
 import 'auth_provider.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -16,6 +19,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _phoneCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _confirmPasswordCtrl = TextEditingController();
+  final _captchaCtrl = TurnstileController();
+  String? _captchaToken;
 
   String _selectedRole = 'PATIENT';
   bool _obscure = true;
@@ -27,6 +32,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _phoneCtrl.dispose();
     _passwordCtrl.dispose();
     _confirmPasswordCtrl.dispose();
+    _captchaCtrl.dispose();
     super.dispose();
   }
 
@@ -38,14 +44,36 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       );
       return;
     }
+    if (AppConfig.isTurnstileEnabled &&
+        (_captchaToken == null || _captchaToken!.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _captchaCtrl.errorMessage ??
+                'Please complete the human verification check and retry.',
+          ),
+        ),
+      );
+      return;
+    }
 
-    final ok = await ref.read(authProvider.notifier).register(
-          fullName: _nameCtrl.text,
-          email: _emailCtrl.text,
-          phone: _phoneCtrl.text,
-          password: _passwordCtrl.text,
-          role: _selectedRole,
-        );
+    final token = _captchaToken;
+    bool ok = false;
+    try {
+      ok = await ref.read(authProvider.notifier).register(
+            fullName: _nameCtrl.text,
+            email: _emailCtrl.text,
+            phone: _phoneCtrl.text,
+            password: _passwordCtrl.text,
+            role: _selectedRole,
+            captchaToken: token,
+          );
+    } finally {
+      if (mounted) {
+        _captchaCtrl.reset();
+        setState(() => _captchaToken = null);
+      }
+    }
     if (ok && mounted) {
       Navigator.of(context).popUntil((route) => route.isFirst);
     }
@@ -168,7 +196,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
+                    TurnstileWidget(
+                      action: 'register',
+                      controller: _captchaCtrl,
+                      onTokenChanged: (token) =>
+                          setState(() => _captchaToken = token),
+                    ),
+                    const SizedBox(height: 20),
                     FilledButton(
                       onPressed: auth.loading ? null : _submit,
                       child: Padding(
@@ -182,6 +217,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             : const Text('Create Account'),
                       ),
                     ),
+                    const SizedBox(height: 18),
+                    const LegalFooter(),
                   ],
                 ),
               ),

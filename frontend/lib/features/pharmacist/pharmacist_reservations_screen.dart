@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/role_sync_providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/live_polling_mixin.dart';
@@ -206,7 +207,7 @@ class _PharmacistReservationsScreenState
                     final i = entry.key;
                     final r = entry.value;
                     final status = (r['status'] ?? '').toString();
-                    final id = r['reservation_id'] as int;
+                    final id = safeInt(r['reservation_id']);
 
                     return StaggeredEntrance(
                       index: i,
@@ -398,7 +399,7 @@ class _PharmacistReservationsScreenState
                         final i = entry.key;
                         final r = entry.value;
                         final status = (r['status'] ?? '').toString();
-                        final id = r['reservation_id'] as int;
+                        final id = safeInt(r['reservation_id']);
                         final isFulfilled =
                             status == 'FULFILLED' || status == 'COMPLETED';
 

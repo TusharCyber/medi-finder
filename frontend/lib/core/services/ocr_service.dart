@@ -3,7 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
+import '../config/app_config.dart';
 import '../network/api_client.dart';
+import '../utils/json_parse.dart';
+import '../widgets/turnstile_widget.dart';
 import '../widgets/web_camera_capture_dialog.dart';
 
 class ParsedInvoiceLine {
@@ -165,6 +168,19 @@ class OcrService {
       localRawText = await _recognizeWithMlKit(nativePath);
     }
 
+    String? captchaToken;
+    if (AppConfig.isTurnstileEnabled) {
+      if (!context.mounted) return null;
+      captchaToken = await showTurnstileVerificationDialog(
+        context,
+        action: 'ocr_extract',
+        title: 'Verify Scan Request',
+      );
+      if (captchaToken == null || captchaToken.trim().isEmpty) {
+        return null;
+      }
+    }
+
     // 2. Call backend /api/ocr/extract (using rawText when ML Kit succeeded,
     //    or base64 bytes for Web / fallback).
     try {
@@ -175,7 +191,11 @@ class OcrService {
         else
           'imageBase64': base64Encode(imageBytes),
       };
-      final res = await api.dio.post('/ocr/extract', data: payload);
+      final res = await api.dio.post(
+        '/ocr/extract',
+        data: payload,
+        options: ApiClient.captchaOptions(captchaToken),
+      );
       return _parseExtractResponse(
         Map<String, dynamic>.from(res.data as Map),
         mode: mode,
@@ -461,7 +481,7 @@ class OcrService {
         ParsedInvoiceLine(
           rawMedicineName:
               matchedMed != null ? matchedMed['brand_name'].toString() : rawName,
-          medicineId: matchedMed != null ? matchedMed['medicine_id'] as int : null,
+          medicineId: matchedMed != null ? safeIntOrNull(matchedMed['medicine_id']) : null,
           batchNumber: batch,
           expiryDate: expiry,
           quantity: qty > 0 ? qty : 10,

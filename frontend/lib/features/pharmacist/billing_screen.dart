@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/network/api_client.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/widgets/common_widgets.dart';
 
 class PharmacistBillingScreen extends ConsumerStatefulWidget {
@@ -49,6 +50,7 @@ class _PharmacistBillingScreenState
         api.dio.get('/bills'),
         api.dio.get('/bills/transactions'),
       ]);
+      if (!mounted) return;
       setState(() {
         _inventory = List<Map<String, dynamic>>.from(
             responses[0].data['inventory'] ?? []);
@@ -59,6 +61,7 @@ class _PharmacistBillingScreenState
         _loading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       final err = ref.read(apiClientProvider).normalizeError(e);
       setState(() {
         _error = err.message;
@@ -136,7 +139,7 @@ class _PharmacistBillingScreenState
 
   Widget _buildWalkInTab() {
     final sellable = _inventory
-        .where((i) => ((i['available_qty'] ?? 0) as num) > 0)
+        .where((i) => safeInt(i['available_qty']) > 0)
         .toList();
 
     double total = 0;
@@ -174,8 +177,8 @@ class _PharmacistBillingScreenState
                   itemCount: sellable.length,
                   itemBuilder: (ctx, i) {
                     final item = sellable[i];
-                    final id = item['inventory_id'] as int;
-                    final avail = (item['available_qty'] as num).toInt();
+                    final id = safeInt(item['inventory_id']);
+                    final avail = safeInt(item['available_qty']);
                     final inCart = _cart[id] ?? 0;
 
                     return Card(
@@ -316,7 +319,7 @@ class _PharmacistBillingScreenState
         itemCount: _transactions.length,
         itemBuilder: (ctx, i) {
           final t = _transactions[i];
-          final change = (t['qty_change'] as num).toInt();
+          final change = safeInt(t['qty_change']);
           final sign = change > 0 ? '+$change' : '$change';
 
           return ListTile(

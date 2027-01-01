@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Human Verification — MediFind &amp; Remind</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 76px;
+      overflow: hidden;
+    }
+    .wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .status {
+      font-size: 12px;
+      color: #526663;
+      margin-top: 4px;
+      text-align: center;
+    }
+  </style>
+  <script
+    src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileReady"
+    async
+    defer
+  ></script>
+</head>
+<body>
+  <div class="wrap">
+    <div id="cf-turnstile"></div>
+    <div id="cf-status" class="status"></div>
+  </div>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var rawSiteKey = params.get('siteKey') || '';
+      var rawAction = params.get('action') || 'submit';
+      var rawTheme = params.get('theme') || 'auto';
+
+      var safePattern = /^[A-Za-z0-9_-]{1,120}$/;
+      var siteKey = safePattern.test(rawSiteKey) ? rawSiteKey : '';
+      var action = safePattern.test(rawAction) ? rawAction : 'submit';
+      var theme = (rawTheme === 'dark' || rawTheme === 'light') ? rawTheme : 'auto';
+      var widgetId = null;
+
+      function emit(payload) {
+        var msg = Object.assign({ source: 'medifind-turnstile', action: action }, payload);
+        try {
+          if (window.TurnstileBridge && typeof window.TurnstileBridge.postMessage === 'function') {
+            window.TurnstileBridge.postMessage(JSON.stringify(msg));
+          }
+        } catch (_) {}
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage(msg, window.location.origin);
+          }
+        } catch (_) {}
+      }
+
+      function setStatus(text) {
+        var el = document.getElementById('cf-status');
+        if (el) el.textContent = text || '';
+      }
+
+      function renderWidget() {
+        if (!siteKey) {
+          setStatus('Turnstile site key is missing.');
+          emit({ type: 'error', code: 'MISSING_SITE_KEY' });
+          return;
+        }
+        if (!window.turnstile || widgetId !== null) return;
+        setStatus('');
+        widgetId = window.turnstile.render('#cf-turnstile', {
+          sitekey: siteKey,
+          action: action,
+          theme: theme,
+          callback: function (token) {
+            emit({ type: 'token', token: token });
+          },
+          'expired-callback': function () {
+            emit({ type: 'expired' });
+          },
+          'error-callback': function (code) {
+            emit({ type: 'error', code: String(code || 'CHALLENGE_ERROR') });
+          },
+          'timeout-callback': function () {
+            emit({ type: 'timeout' });
+          }
+        });
+      }
+
+      window.onTurnstileReady = function () {
+        renderWidget();
+      };
+
+      window.resetTurnstile = function () {
+        try {
+          if (window.turnstile && widgetId !== null) {
+            window.turnstile.reset(widgetId);
+          }
+          emit({ type: 'reset' });
+        } catch (_) {}
+      };
+
+      window.addEventListener('message', function (event) {
+        if (event.origin !== window.location.origin) return;
+        var data = event.data;
+        if (data && data.type === 'reset') {
+          window.resetTurnstile();
+        }
+      });
+
+      if (window.turnstile) {
+        renderWidget();
+      }
+    })();
+  </script>
+</body>
+</html>

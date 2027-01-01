@@ -5,10 +5,12 @@ import '../../core/providers/role_sync_providers.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/ocr_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
+import '../auth/logout_dialog.dart';
 import 'widgets/interactive_pharmacy_map.dart';
 
 class PatientSearchScreen extends ConsumerStatefulWidget {
@@ -40,6 +42,21 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
   void initState() {
     super.initState();
     _initLocation();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final prefill = ref.read(patientSearchPrefillProvider);
+      if (prefill != null && prefill.query.trim().isNotEmpty) {
+        _applyPrefillQuery(prefill.query);
+      }
+    });
+  }
+
+  void _applyPrefillQuery(String query) {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    _queryCtrl.text = q;
+    setState(() => _mapMode = false);
+    _searchText();
   }
 
   @override
@@ -79,6 +96,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
           'radius_km': _radiusKm,
         },
       );
+      if (!mounted) return;
       setState(() {
         _directResults =
             List<Map<String, dynamic>>.from(res.data['results'] ?? []);
@@ -87,6 +105,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
         _loading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       final err = ref.read(apiClientProvider).normalizeError(e);
       setState(() {
         _error = err.message;
@@ -117,11 +136,13 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
           'radiusKm': _radiusKm,
         },
       );
+      if (!mounted) return;
       setState(() {
         _bulkResult = Map<String, dynamic>.from(res.data as Map);
         _loading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       final err = ref.read(apiClientProvider).normalizeError(e);
       setState(() {
         _error = err.message;
@@ -141,6 +162,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
       builder: (ctx) => _BulkSearchModalSheet(initialQueries: _lastBulkQueries),
     );
 
+    if (!mounted) return;
     if (submittedList != null && submittedList.isNotEmpty) {
       await _runBulkSearch(submittedList);
     }
@@ -151,7 +173,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
         List<Map<String, dynamic>>.from(pharmacy['availableItems'] ?? []);
     if (items.isEmpty) return;
 
-    final pharmacyId = pharmacy['pharmacyId'] as int;
+    final pharmacyId = safeInt(pharmacy['pharmacyId']);
     setState(() => _reservingPharmacyId = pharmacyId);
 
     final api = ref.read(apiClientProvider);
@@ -245,6 +267,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
         builder: (ctx) => _PrescriptionCandidateDialog(candidates: candidates),
       );
 
+      if (!mounted) return;
       if (selected == null || selected.isEmpty) return;
       if (selected.length == 1) {
         _queryCtrl.text = selected.first;
@@ -265,7 +288,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
   }
 
   Future<void> _reserveItem(Map<String, dynamic> item) async {
-    final maxQty = (item['available_qty'] as num).toInt();
+    final maxQty = safeInt(item['available_qty'], 1);
     int qty = 1;
 
     final confirmedQty = await showDialog<int>(
@@ -355,6 +378,15 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
       (prev, next) {
         if (next != null && next.seq != prev?.seq && !_loading) {
           _scanPrescription(fromCamera: next.fromCamera);
+        }
+      },
+    );
+
+    ref.listen<({int seq, String query})?>(
+      patientSearchPrefillProvider,
+      (prev, next) {
+        if (next != null && next.seq != prev?.seq) {
+          _applyPrefillQuery(next.query);
         }
       },
     );
@@ -659,7 +691,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
   }
 
   Widget _buildBulkResultsView(ClinicalPalette palette) {
-    final requestedCount = (_bulkResult?['requestedCount'] ?? 0) as int;
+    final requestedCount = safeInt(_bulkResult?['requestedCount']);
     final pharmacies =
         List<Map<String, dynamic>>.from(_bulkResult?['pharmacies'] ?? []);
     final itemSummary =
@@ -721,7 +753,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
         else
           ...List.generate(pharmacies.length, (idx) {
             final p = pharmacies[idx];
-            final pharmacyId = p['pharmacyId'] as int;
+            final pharmacyId = safeInt(p['pharmacyId']);
             return StaggeredEntrance(
               index: idx,
               child: _BulkPharmacyCard(
@@ -997,7 +1029,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
                         roleLabel: 'Patient Portal',
                         userName: user?.fullName,
                         onSignOut: () =>
-                            ref.read(authProvider.notifier).logout(),
+                            confirmAndLogoutPatient(context, ref),
                       ),
                     ),
                   ],
@@ -1039,7 +1071,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
                 context,
                 roleLabel: 'Patient Portal',
                 userName: user?.fullName,
-                onSignOut: () => ref.read(authProvider.notifier).logout(),
+                onSignOut: () => confirmAndLogoutPatient(context, ref),
               ),
             ),
           ],
@@ -1217,7 +1249,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
   }
 
   Widget _buildBulkResultsColumn(ClinicalPalette palette) {
-    final requestedCount = (_bulkResult?['requestedCount'] ?? 0) as int;
+    final requestedCount = safeInt(_bulkResult?['requestedCount']);
     final pharmacies =
         List<Map<String, dynamic>>.from(_bulkResult?['pharmacies'] ?? []);
     final itemSummary =
@@ -1272,7 +1304,7 @@ class _PatientSearchScreenState extends ConsumerState<PatientSearchScreen> {
         else
           ...List.generate(pharmacies.length, (idx) {
             final p = pharmacies[idx];
-            final pharmacyId = p['pharmacyId'] as int;
+            final pharmacyId = safeInt(p['pharmacyId']);
             return StaggeredEntrance(
               index: idx,
               child: _BulkPharmacyCard(
@@ -1500,11 +1532,11 @@ class _BulkPharmacyCardState extends State<_BulkPharmacyCard> {
   Widget build(BuildContext context) {
     final palette = ClinicalPalette.of(context);
     final p = widget.pharmacy;
-    final matchedCount = (p['matchedCount'] ?? 0) as int;
-    final totalReq = (p['totalRequested'] ?? widget.requestedCount) as int;
+    final matchedCount = safeInt(p['matchedCount']);
+    final totalReq = safeInt(p['totalRequested'], widget.requestedCount);
     final ratio = totalReq > 0 ? (matchedCount / totalReq).clamp(0.0, 1.0) : 0.0;
-    final distKm = (p['distanceKm'] as num).toStringAsFixed(2);
-    final totalPrice = (p['estimatedTotalPrice'] as num).toStringAsFixed(2);
+    final distKm = safeDouble(p['distanceKm']).toStringAsFixed(2);
+    final totalPrice = safeDouble(p['estimatedTotalPrice']).toStringAsFixed(2);
     final avail = List<Map<String, dynamic>>.from(p['availableItems'] ?? []);
     final missing = List<String>.from(p['missingItems'] ?? []);
     final disableAnim = MediaQuery.disableAnimationsOf(context);
@@ -1868,7 +1900,7 @@ class _ResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = ClinicalPalette.of(context);
-    final dist = (item['distance_km'] as num).toStringAsFixed(2);
+    final dist = safeDouble(item['distance_km']).toStringAsFixed(2);
     final exp = (item['expiry_date'] ?? '').toString().split('T').first;
     return TactilePressCard(
       margin: const EdgeInsets.only(bottom: 10),

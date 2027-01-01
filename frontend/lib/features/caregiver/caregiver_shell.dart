@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../constants/legal_info.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/role_sync_providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/legal_dialogs.dart';
 import '../../core/widgets/live_polling_mixin.dart';
 import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
@@ -108,6 +111,11 @@ class _CaregiverShellState extends ConsumerState<CaregiverShell>
         actions: [
           const ThemeModeToggleButton(),
           IconButton(
+            tooltip: 'About & Legal',
+            icon: const Icon(Icons.info_outline_rounded),
+            onPressed: () => showLegalAboutDialog(context),
+          ),
+          IconButton(
             tooltip: 'Refresh Dashboard',
             icon: const Icon(Icons.refresh),
             onPressed: _manualRefresh,
@@ -123,6 +131,43 @@ class _CaregiverShellState extends ConsumerState<CaregiverShell>
         onPressed: _requestLink,
         icon: const Icon(Icons.person_add),
         label: const Text('Link Patient'),
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: palette.card,
+          border: Border(top: BorderSide(color: palette.cardBorder)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${LegalInfo.appName} • v${LegalInfo.appVersion} • ${LegalInfo.copyrightNotice}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                TextButton(
+                  onPressed: () => showLegalAboutDialog(context),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: const Text(
+                    'About & Legal',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -225,7 +270,7 @@ class _CaregiverShellState extends ConsumerState<CaregiverShell>
                             Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => CaregiverPatientDetailScreen(
-                                  patientId: p['patient_id'] as int,
+                                  patientId: safeInt(p['patient_id']),
                                   patientName:
                                       (p['patient_name'] ?? 'Patient')
                                           .toString(),
@@ -451,7 +496,7 @@ class _CaregiverShellState extends ConsumerState<CaregiverShell>
                                   MaterialPageRoute(
                                     builder: (_) =>
                                         CaregiverPatientDetailScreen(
-                                      patientId: p['patient_id'] as int,
+                                      patientId: safeInt(p['patient_id']),
                                       patientName:
                                           (p['patient_name'] ?? 'Patient')
                                               .toString(),
@@ -742,6 +787,11 @@ class CaregiverPatientDetailScreen extends ConsumerWidget {
         title: Text('$patientName — Care Plan'),
         actions: [
           const ThemeModeToggleButton(),
+          IconButton(
+            tooltip: 'About & Legal',
+            icon: const Icon(Icons.info_outline_rounded),
+            onPressed: () => showLegalAboutDialog(context),
+          ),
           IconButton(
             tooltip: 'Refresh Patient Plan',
             icon: const Icon(Icons.refresh),

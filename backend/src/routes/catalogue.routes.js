@@ -27,13 +27,15 @@ const bulkSearchLimiter = rateLimit({
   },
 });
 
-const medicineSchema = z.object({
-  brand_name: safeString(2, 200),
-  generic_salt: safeString(2, 200),
-  dosage_form: safeString(2, 100),
-  strength: safeString(1, 100),
-  manufacturer: safeString(2, 200),
-});
+const medicineSchema = z
+  .object({
+    brand_name: safeString(2, 200),
+    generic_salt: safeString(2, 200),
+    dosage_form: safeString(2, 100),
+    strength: safeString(1, 100),
+    manufacturer: safeString(2, 200),
+  })
+  .strict();
 
 const updateMedicineSchema = medicineSchema.partial().refine(
   (obj) => Object.keys(obj).length > 0,
@@ -44,13 +46,40 @@ const idParamSchema = z.object({
   medicineId: positiveIntId,
 });
 
-const bulkSearchSchema = z.object({
-  medicines: z.array(z.string()).min(1, 'Provide at least one medicine'),
-  lat: z.coerce.number().min(-90).max(90).default(12.9716),
-  lng: z.coerce.number().min(-180).max(180).default(77.5946),
-  radiusKm: z.coerce.number().positive().max(200).optional(),
-  radius_km: z.coerce.number().positive().max(200).optional(),
+const MEDICINE_SOURCES = ['SEED', 'NRCES_CDCI', 'RXNORM', 'OPENFDA_NDC', 'WHO_EML', 'EMA'];
+
+const listMedicinesQuerySchema = z.object({
+  q: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  offset: z.coerce.number().int().min(0).max(1000000).default(0),
+  country_code: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() ? sanitizeText(v).toUpperCase() : undefined),
+    z.string().max(10).optional()
+  ),
+  source: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() ? sanitizeText(v).toUpperCase() : undefined),
+    z.enum(MEDICINE_SOURCES).optional()
+  ),
+  is_essential: z.preprocess((v) => {
+    if (typeof v === 'boolean') return v;
+    if (typeof v === 'string') {
+      const s = v.trim().toLowerCase();
+      if (s === 'true' || s === '1') return true;
+      if (s === 'false' || s === '0') return false;
+    }
+    return undefined;
+  }, z.boolean().optional()),
 });
+
+const bulkSearchSchema = z
+  .object({
+    medicines: z.array(z.string().max(300)).min(1, 'Provide at least one medicine').max(200),
+    lat: z.coerce.number().min(-90).max(90).default(12.9716),
+    lng: z.coerce.number().min(-180).max(180).default(77.5946),
+    radiusKm: z.coerce.number().positive().max(200).optional(),
+    radius_km: z.coerce.number().positive().max(200).optional(),
+  })
+  .strict();
 
 // Bulk search up to 100 medicines across nearby APPROVED pharmacies
 router.post(
@@ -258,27 +287,104 @@ router.post(
   })
 );
 
-// List / search catalogue medicines (available to all authenticated users)
+// Paginated, trigram-indexed catalogue search & metadata filtering
 router.get(
   '/',
   authenticate,
+  validate(listMedicinesQuerySchema, 'query'),
   asyncHandler(async (req, res) => {
-    const q = typeof req.query.q === 'string' ? sanitizeText(req.query.q).slice(0, 200) : '';
-    if (q) {
-      const pattern = `%${q}%`;
-      const result = await pool.query(
-        `SELECT * FROM medicines
-         WHERE brand_name ILIKE $1 OR generic_salt ILIKE $1 OR manufacturer ILIKE $1
-         ORDER BY brand_name ASC, strength ASC`,
-        [pattern]
-      );
-      return res.json({ medicines: result.rows });
+    const q = typeof req.query.q === 'string' ? sanitizeText(req.query.q).trim().slice(0, 200) : '';
+    const limit = req.query.limit;
+    const offset = req.query.offset;
+    const countryCode = req.query.country_code;
+    const source = req.query.source;
+    const isEssential = req.query.is_essential;
+
+    const params = [];
+    const conditions = [];
+
+    if (source) {
+      params.push(source);
+      conditions.push(`source = $${params.length}`);
+    }
+    if (countryCode) {
+      params.push(countryCode);
+      conditions.push(`UPPER(country_code) = $${params.length}`);
+    }
+    if (isEssential !== undefined) {
+      params.push(isEssential);
+      conditions.push(`is_essential = $${params.length}`);
     }
 
-    const result = await pool.query(
-      'SELECT * FROM medicines ORDER BY brand_name ASC, strength ASC'
+    const trgm = q ? await isTrgmEnabled() : false;
+    let orderClause = 'ORDER BY brand_name ASC, strength ASC';
+
+    if (q) {
+      const pattern = `%${q}%`;
+      params.push(pattern);
+      const patternIdx = params.length;
+
+      if (trgm && q.length >= 3) {
+        params.push(q);
+        const rawIdx = params.length;
+        conditions.push(
+          `(LOWER(brand_name) ILIKE LOWER($${patternIdx})
+            OR LOWER(COALESCE(generic_name, generic_salt)) ILIKE LOWER($${patternIdx})
+            OR manufacturer ILIKE $${patternIdx}
+            OR similarity(LOWER(brand_name), LOWER($${rawIdx})) > 0.25
+            OR similarity(LOWER(COALESCE(generic_name, generic_salt)), LOWER($${rawIdx})) > 0.25)`
+        );
+        orderClause = `ORDER BY
+          (LOWER(brand_name) ILIKE LOWER($${patternIdx})) DESC,
+          GREATEST(
+            similarity(LOWER(brand_name), LOWER($${rawIdx})),
+            similarity(LOWER(COALESCE(generic_name, generic_salt)), LOWER($${rawIdx}))
+          ) DESC,
+          brand_name ASC,
+          strength ASC`;
+      } else {
+        conditions.push(
+          `(LOWER(brand_name) ILIKE LOWER($${patternIdx})
+            OR LOWER(COALESCE(generic_name, generic_salt)) ILIKE LOWER($${patternIdx})
+            OR manufacturer ILIKE $${patternIdx})`
+        );
+      }
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const countQuery = pool.query(
+      `SELECT COUNT(*)::int AS total FROM medicines ${whereClause}`,
+      params
     );
-    return res.json({ medicines: result.rows });
+
+    const listParams = [...params, limit, offset];
+    const limitIdx = params.length + 1;
+    const offsetIdx = params.length + 2;
+
+    const listQuery = pool.query(
+      `SELECT *
+         FROM medicines
+        ${whereClause}
+        ${orderClause}
+        LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+      listParams
+    );
+
+    const [countRes, listRes] = await Promise.all([countQuery, listQuery]);
+    const total = countRes.rows[0].total;
+    const hasMore = offset + listRes.rows.length < total;
+
+    return res.json({
+      medicines: listRes.rows,
+      pagination: {
+        limit,
+        offset,
+        total,
+        hasMore,
+        nextOffset: hasMore ? offset + listRes.rows.length : null,
+      },
+    });
   })
 );
 

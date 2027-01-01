@@ -1,8 +1,10 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../constants/legal_info.dart';
 import '../config/app_config.dart';
 import '../theme/app_theme.dart';
 import 'botanical_motion.dart';
+import 'legal_dialogs.dart';
 import 'pocket_apothecary_kit.dart';
 
 class ClinicalNavDestination {
@@ -401,7 +403,21 @@ class _DesktopSideRail extends StatelessWidget {
           ),
           const Divider(height: 20),
           const ThemeModeToggleButton(showLabel: true),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => showLegalAboutDialog(context),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.primary,
+              side: BorderSide(color: palette.cardBorder),
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            icon: const Icon(Icons.gavel_rounded, size: 17),
+            label: const Text('About & Legal'),
+          ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: onSignOut,
             style: OutlinedButton.styleFrom(
@@ -417,13 +433,26 @@ class _DesktopSideRail extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Center(
-            child: Text(
-              'MediFind & Remind • v${AppConfig.appVersion}',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: palette.textSecondary,
-              ),
+            child: Column(
+              children: [
+                Text(
+                  '${LegalInfo.appName} • v${AppConfig.appVersion}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  LegalInfo.copyrightNotice,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

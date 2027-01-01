@@ -218,19 +218,32 @@ describe('Security Hardening Test Suite', () => {
   });
 
   describe('Check 03: Production Secret Validation & Security Headers', () => {
-    test('loadEnvConfig throws in production if JWT_SECRET is default or missing', () => {
+    test('loadEnvConfig throws in production if JWT_SECRET or CORS_ORIGIN is unsafe', () => {
       const origEnv = process.env.NODE_ENV;
       const origSecret = process.env.JWT_SECRET;
+      const origCors = process.env.CORS_ORIGIN;
       try {
         process.env.NODE_ENV = 'production';
+        process.env.CORS_ORIGIN = 'https://medifind-remind.vercel.app';
         process.env.JWT_SECRET = 'dev_medifind_remind_super_secret_key_change_in_prod';
         expect(() => loadEnvConfig()).toThrow(/FATAL/);
 
         process.env.JWT_SECRET = 'short';
         expect(() => loadEnvConfig()).toThrow(/FATAL/);
+
+        process.env.JWT_SECRET = 'a_very_strong_random_production_secret_over_32_chars';
+        process.env.CORS_ORIGIN = '*';
+        expect(() => loadEnvConfig()).toThrow(/FATAL/);
+
+        process.env.CORS_ORIGIN = 'https://medifind-remind.vercel.app, *';
+        expect(() => loadEnvConfig()).toThrow(/FATAL/);
+
+        process.env.CORS_ORIGIN = '';
+        expect(() => loadEnvConfig()).toThrow(/FATAL/);
       } finally {
         process.env.NODE_ENV = origEnv;
         process.env.JWT_SECRET = origSecret;
+        process.env.CORS_ORIGIN = origCors;
       }
     });
 

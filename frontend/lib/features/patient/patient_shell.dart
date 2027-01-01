@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/config/app_config.dart';
+import '../../core/providers/role_sync_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/clinical_adaptive_shell.dart';
 import '../../core/widgets/pocket_apothecary_kit.dart';
 import '../auth/auth_provider.dart';
+import '../auth/logout_dialog.dart';
+import 'dpdp_privacy_screen.dart';
 import 'patient_caregivers_screen.dart';
 import 'reminders_screen.dart';
 import 'reservations_screen.dart';
 import 'search_screen.dart';
+import 'v2_prescriptions_screen.dart';
 
 class PatientShell extends ConsumerStatefulWidget {
   const PatientShell({super.key});
@@ -18,6 +23,18 @@ class PatientShell extends ConsumerStatefulWidget {
 
 class _PatientShellState extends ConsumerState<PatientShell> {
   int _tabIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final pendingToken = ref.read(pendingRxDeepLinkProvider);
+      if (pendingToken != null && pendingToken.isNotEmpty) {
+        setState(() => _tabIndex = 3);
+      }
+    });
+  }
 
   void _triggerScanRx(bool fromCamera) {
     setState(() => _tabIndex = 0);
@@ -94,40 +111,71 @@ class _PatientShellState extends ConsumerState<PatientShell> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
 
+    ref.listen<({int seq, int tabIndex})?>(patientTabTargetProvider,
+        (prev, next) {
+      if (next != null && next.tabIndex >= 0 && next.tabIndex <= 5) {
+        setState(() => _tabIndex = next.tabIndex);
+      }
+    });
+
+    ref.listen<String?>(pendingRxDeepLinkProvider, (prev, next) {
+      if (next != null && next.isNotEmpty) {
+        setState(() => _tabIndex = 3);
+      }
+    });
+
     const screens = [
       PatientSearchScreen(),
       PatientReservationsScreen(),
       PatientRemindersScreen(),
+      V2PrescriptionsScreen(),
+      DpdpPrivacyScreen(),
       PatientCaregiversScreen(),
     ];
 
-    const titles = [
+    final titles = [
       'Find Medicines',
       'My Reservations',
       'Reminders & Meds',
+      AppConfig.enableDoctorRxQr ? 'Doctor Prescriptions' : 'Pill Alarms',
+      'Privacy & Consent',
       'Caregivers',
     ];
 
-    const destinations = [
-      ClinicalNavDestination(
+    final destinations = [
+      const ClinicalNavDestination(
         icon: Icons.search_outlined,
         selectedIcon: Icons.search_rounded,
         label: 'Search',
       ),
-      ClinicalNavDestination(
+      const ClinicalNavDestination(
         icon: Icons.bookmark_border_rounded,
         selectedIcon: Icons.bookmark_added_rounded,
         label: 'Reserved',
       ),
-      ClinicalNavDestination(
+      const ClinicalNavDestination(
         icon: Icons.alarm_outlined,
         selectedIcon: Icons.alarm_on_rounded,
-        label: 'Reminders',
+        label: 'Alarms',
       ),
-      ClinicalNavDestination(
+      const ClinicalNavDestination(
+        icon: AppConfig.enableDoctorRxQr
+            ? Icons.qr_code_2_outlined
+            : Icons.medication_outlined,
+        selectedIcon: AppConfig.enableDoctorRxQr
+            ? Icons.qr_code_2_rounded
+            : Icons.medication_rounded,
+        label: AppConfig.enableDoctorRxQr ? 'Rx' : 'Schedule',
+      ),
+      const ClinicalNavDestination(
+        icon: Icons.verified_user_outlined,
+        selectedIcon: Icons.verified_user_rounded,
+        label: 'Privacy',
+      ),
+      const ClinicalNavDestination(
         icon: Icons.people_outline_rounded,
         selectedIcon: Icons.people_rounded,
-        label: 'Caregivers',
+        label: 'Care',
       ),
     ];
 
@@ -139,7 +187,7 @@ class _PatientShellState extends ConsumerState<PatientShell> {
       destinations: destinations,
       titles: titles,
       screens: screens,
-      onSignOut: () => ref.read(authProvider.notifier).logout(),
+      onSignOut: () => confirmAndLogoutPatient(context, ref),
       centerActionIcon: Icons.document_scanner_rounded,
       centerActionLabel: 'Scan Prescription',
       onCenterAction: _openScanRxSheet,

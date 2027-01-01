@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/license_doc_picker.dart';
 import '../../core/services/location_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/legal_dialogs.dart';
+import '../../core/widgets/turnstile_widget.dart';
 
 class RegisterPharmacyScreen extends ConsumerStatefulWidget {
   final VoidCallback onRegistered;
@@ -50,6 +53,8 @@ class _RegisterPharmacyScreenState
       const LatLng(AppConfig.defaultLat, AppConfig.defaultLng);
   bool _submitting = false;
   bool _pickingDoc = false;
+  final _captchaCtrl = TurnstileController();
+  String? _captchaToken;
 
   bool get _isEditing => widget.initialPharmacy != null;
 
@@ -96,6 +101,7 @@ class _RegisterPharmacyScreenState
     _stateCtrl.dispose();
     _pincodeCtrl.dispose();
     _phoneCtrl.dispose();
+    _captchaCtrl.dispose();
     super.dispose();
   }
 
@@ -163,6 +169,21 @@ class _RegisterPharmacyScreenState
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    if (!_isEditing &&
+        AppConfig.isTurnstileEnabled &&
+        (_captchaToken == null || _captchaToken!.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _captchaCtrl.errorMessage ??
+                'Please complete the human verification check and retry.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final token = _captchaToken;
     setState(() => _submitting = true);
     try {
       final payload = <String, dynamic>{
@@ -189,7 +210,11 @@ class _RegisterPharmacyScreenState
       if (_isEditing) {
         await dio.put('/pharmacies/mine', data: payload);
       } else {
-        await dio.post('/pharmacies', data: payload);
+        await dio.post(
+          '/pharmacies',
+          data: payload,
+          options: ApiClient.captchaOptions(token),
+        );
       }
 
       if (mounted) {
@@ -210,6 +235,11 @@ class _RegisterPharmacyScreenState
         setState(() => _submitting = false);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(err.message)));
+      }
+    } finally {
+      if (!_isEditing && mounted) {
+        _captchaCtrl.reset();
+        setState(() => _captchaToken = null);
       }
     }
   }
@@ -459,10 +489,33 @@ class _RegisterPharmacyScreenState
                         ),
                       ],
                     ),
+                    RichAttributionWidget(
+                      alignment: AttributionAlignment.bottomLeft,
+                      attributions: [
+                        TextSourceAttribution(
+                          'OpenStreetMap contributors',
+                          onTap: () => launchUrl(
+                            Uri.parse(
+                              'https://www.openstreetmap.org/copyright',
+                            ),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
             ),
+            if (!_isEditing) ...[
+              const SizedBox(height: 16),
+              TurnstileWidget(
+                action: 'register_pharmacy',
+                controller: _captchaCtrl,
+                onTokenChanged: (token) =>
+                    setState(() => _captchaToken = token),
+              ),
+            ],
             const SizedBox(height: 20),
             FilledButton(
               onPressed: _submitting ? null : _submit,
@@ -481,6 +534,8 @@ class _RegisterPharmacyScreenState
                       ),
               ),
             ),
+            const SizedBox(height: 18),
+            const LegalFooter(),
           ],
         ),
       ),

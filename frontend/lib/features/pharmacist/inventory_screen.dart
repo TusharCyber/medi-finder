@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/role_sync_providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/widgets/botanical_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/live_polling_mixin.dart';
@@ -618,7 +619,7 @@ class _ManualRefillDialogState extends ConsumerState<_ManualRefillDialog> {
   @override
   void initState() {
     super.initState();
-    _medicineId = widget.catalogue.first['medicine_id'] as int;
+    _medicineId = safeInt(widget.catalogue.first['medicine_id']);
   }
 
   @override
@@ -651,12 +652,11 @@ class _ManualRefillDialogState extends ConsumerState<_ManualRefillDialog> {
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
+      if (!mounted) return;
       final err = ref.read(apiClientProvider).normalizeError(e);
       setState(() => _saving = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err.message)));
-      }
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(err.message)));
     }
   }
 
@@ -677,7 +677,7 @@ class _ManualRefillDialogState extends ConsumerState<_ManualRefillDialog> {
               items: widget.catalogue
                   .map(
                     (m) => DropdownMenuItem<int>(
-                      value: m['medicine_id'] as int,
+                      value: safeInt(m['medicine_id']),
                       child: Text('${m['brand_name']} (${m['strength']})'),
                     ),
                   )

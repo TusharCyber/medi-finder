@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="activeSvg" class="diagram-svg" viewBox="0 0 1440 900" width="1440" height="900" xmlns="http://www.w3.org/2000/svg"><rect width="1440" height="900" fill="#F8FAFC"/>
+        <defs>
+          <pattern id="t1-dots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="1" fill="#CBD5E1"/>
+          </pattern>
+          <filter id="t1-shadow" x="-6%" y="-6%" width="112%" height="118%">
+            <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+          </filter>
+          
+          <marker id="t1-arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+          </marker>
+          <marker id="t1-arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+          </marker>
+          <marker id="t1-arr-emerald" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+          </marker>
+          <marker id="t1-arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#D97706"/>
+          </marker>
+          <marker id="t1-arr-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#7C3AED"/>
+          </marker>
+          <marker id="t1-arr-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#0891B2"/>
+          </marker>
+          <marker id="t1-arr-rose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#E11D48"/>
+          </marker>
+        </defs>
+      <rect width="1440" height="900" fill="url(#t1-dots)"/>
+        <g>
+          <rect x="34" y="42" width="1372" height="140" rx="12" fill="rgba(239,246,255,0.45)" stroke="#2563EB" stroke-width="1.3" stroke-dasharray="6 4"/>
+          <rect x="48" y="31" width="175.20000000000002" height="22" rx="6" fill="#FFFFFF" stroke="#2563EB" stroke-width="1"/>
+          <text x="60" y="46" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.5" font-weight="800" fill="#334155" letter-spacing="0.05em">CLIENT &amp; DEVICE LAYER</text>
+        </g>
+      
+        <g>
+          <rect x="34" y="218" width="1372" height="142" rx="12" fill="rgba(236,254,255,0.42)" stroke="#0891B2" stroke-width="1.3" stroke-dasharray="6 4"/>
+          <rect x="48" y="207" width="240" height="22" rx="6" fill="#FFFFFF" stroke="#0891B2" stroke-width="1"/>
+          <text x="60" y="222" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.5" font-weight="800" fill="#334155" letter-spacing="0.05em">EDGE &amp; WEB LAYER (next@16.5.2)</text>
+        </g>
+      
+        <g>
+          <rect x="34" y="396" width="1372" height="162" rx="12" fill="rgba(241,245,249,0.52)" stroke="#334155" stroke-width="1.3" stroke-dasharray="6 4"/>
+          <rect x="48" y="385" width="420" height="22" rx="6" fill="#FFFFFF" stroke="#334155" stroke-width="1"/>
+          <text x="60" y="400" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.5" font-weight="800" fill="#334155" letter-spacing="0.05em">BACKEND API &amp; SECURITY LAYER (Node 24 · Express 4.21.2)</text>
+        </g>
+      
+        <g>
+          <rect x="34" y="622" width="1372" height="180" rx="12" fill="rgba(236,253,245,0.36)" stroke="#059669" stroke-width="1.3" stroke-dasharray="6 4"/>
+          <rect x="48" y="611" width="204" height="22" rx="6" fill="#FFFFFF" stroke="#059669" stroke-width="1"/>
+          <text x="60" y="626" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.5" font-weight="800" fill="#334155" letter-spacing="0.05em">DATA, STORAGE &amp; OPS LAYER</text>
+        </g>
+      <path d="M 356 114 L 416 114" fill="none" stroke="#D97706" stroke-width="1.65" stroke-linejoin="round" marker-start="url(#t1-arr-amber)" marker-end="url(#t1-arr-amber)" class="edge-anim"/>
+          <g>
+            <rect x="361" y="87" width="50" height="18" rx="4" fill="#FFFFFF" stroke="#D97706" stroke-width="1"/>
+            <text x="386" y="99.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#D97706">Alarms</text>
+          </g>
+        <path d="M 206 162 L 206 244" fill="none" stroke="#2563EB" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-blue)" class="edge-anim"/>
+          <g>
+            <rect x="169" y="194" width="74" height="18" rx="4" fill="#FFFFFF" stroke="#2563EB" stroke-width="1"/>
+            <text x="206" y="206.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#2563EB">HTTPS REST</text>
+          </g>
+        <path d="M 926 162 L 926 196 L 260 196 L 260 244" fill="none" stroke="#0891B2" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-cyan)" class="edge-anim"/>
+          <g>
+            <rect x="618" y="187" width="44" height="18" rx="4" fill="#FFFFFF" stroke="#0891B2" stroke-width="1"/>
+            <text x="640" y="199.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#0891B2">HTTPS</text>
+          </g>
+        <path d="M 1253 162 L 1253 208 L 320 208 L 320 244" fill="none" stroke="#0891B2" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-cyan)" class="edge-anim"/>
+          <g>
+            <rect x="1098" y="199" width="44" height="18" rx="4" fill="#FFFFFF" stroke="#0891B2" stroke-width="1"/>
+            <text x="1120" y="211.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#0891B2">HTTPS</text>
+          </g>
+        <path d="M 396 292 L 466 292" fill="none" stroke="#0891B2" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-cyan)" class="edge-anim"/><path d="M 396 312 L 430 312 L 430 374 L 1167 374 L 1167 340" fill="none" stroke="#0891B2" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-cyan)" class="edge-anim"/><path d="M 196 340 L 196 426" fill="none" stroke="#475569" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-slate)" class="edge-anim"/>
+          <g>
+            <rect x="162" y="374" width="68" height="18" rx="4" fill="#FFFFFF" stroke="#475569" stroke-width="1"/>
+            <text x="196" y="386.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#475569">API Proxy</text>
+          </g>
+        <path d="M 1050 340 L 1050 426" fill="none" stroke="#0891B2" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-cyan)" class="edge-anim"/>
+          <g>
+            <rect x="1004" y="374" width="92" height="18" rx="4" fill="#FFFFFF" stroke="#0891B2" stroke-width="1"/>
+            <text x="1050" y="386.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#0891B2">BFF / Session</text>
+          </g>
+        <path d="M 196 538 L 196 576 L 483 576 L 483 538" fill="none" stroke="#059669" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-emerald)" class="edge-anim"/>
+          <g>
+            <rect x="306" y="567" width="68" height="18" rx="4" fill="#FFFFFF" stroke="#059669" stroke-width="1"/>
+            <text x="340" y="579.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#059669">v1 _token</text>
+          </g>
+        <path d="M 196 538 L 196 594 L 756 594 L 756 538" fill="none" stroke="#7C3AED" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-violet)" class="edge-anim"/>
+          <g>
+            <rect x="505" y="585" width="110" height="18" rx="4" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1"/>
+            <text x="560" y="597.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#7C3AED">v2_patient_token</text>
+          </g>
+        <path d="M 196 538 L 196 610 L 1029 610 L 1029 538" fill="none" stroke="#0891B2" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-cyan)" class="edge-anim"/>
+          <g>
+            <rect x="806" y="601" width="68" height="18" rx="4" fill="#FFFFFF" stroke="#0891B2" stroke-width="1"/>
+            <text x="840" y="613.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#0891B2">Admin JWT</text>
+          </g>
+        <path d="M 445 538 L 445 656" fill="none" stroke="#059669" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-emerald)" class="edge-anim"/><path d="M 680 538 L 680 634 L 515 634 L 515 656" fill="none" stroke="#7C3AED" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-violet)" class="edge-anim"/><path d="M 950 538 L 950 644 L 550 644 L 550 656" fill="none" stroke="#0891B2" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-cyan)" class="edge-anim"/><path d="M 1280 538 L 1280 638 L 570 638 L 570 656" fill="none" stroke="#D97706" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-amber)" class="edge-anim"/><path d="M 810 538 L 810 656" fill="none" stroke="#475569" stroke-width="1.65" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#t1-arr-slate)" class="edge-anim"/>
+          <g>
+            <rect x="767" y="593" width="86" height="18" rx="4" fill="#FFFFFF" stroke="#475569" stroke-width="1"/>
+            <text x="810" y="605.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#475569">Private Docs</text>
+          </g>
+        <path d="M 996 538 L 996 618 L 896 618 L 896 656" fill="none" stroke="#475569" stroke-width="1.65" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#t1-arr-slate)" class="edge-anim"/><path d="M 576 742 L 610 742 L 610 830 L 1222 830 L 1222 776" fill="none" stroke="#059669" stroke-width="1.65" stroke-linejoin="round" marker-end="url(#t1-arr-emerald)" class="edge-anim"/>
+          <g>
+            <rect x="858" y="821" width="104" height="18" rx="4" fill="#FFFFFF" stroke="#059669" stroke-width="1"/>
+            <text x="910" y="833.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9.5" font-weight="700" fill="#059669">pg_dump AES-256</text>
+          </g>
+        
+        <g class="fc-node" data-id="flutter_app" data-search="patient flutter app frontend/ · android api 36 / 16 kb · ios en / ta / hi · enabledoctorrxqr=false v2prescriptions · search · dpdpprivacy frontend/lib/config/app_config.dart frontend/lib/screens/v2_prescriptions_screen.dart frontend/lib/screens/search_screen.dart frontend/lib/screens/dpdp_privacy_screen.dart appconfig.enabledoctorrxqr = false client &amp; device layer">
+          <rect class="node-shape" x="56" y="66" width="300" height="96" rx="10" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="206" y="95.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#1E3A8A">Patient Flutter App</text><text x="206" y="111.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#1D4ED8">frontend/ · Android API 36 / 16 KB · iOS</text><text x="206" y="126.25" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#1D4ED8">en / ta / hi · enableDoctorRxQr=false</text><text x="206" y="140.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#1D4ED8">V2Prescriptions · Search · DpdpPrivacy</text>
+          
+          <rect x="301.8" y="57" width="46.2" height="18" rx="9" fill="#2563EB"/>
+          <text x="324.90000000000003" y="69.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">MOBILE</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="local_device" data-search="on-device alarm &amp; offline store offlinerxstore · localalarmservice flutter_local_notifications ^23.2.0 tokenstorage (_token &amp; v2_patient_token) frontend/lib/services/offline_rx_store.dart frontend/lib/services/local_alarm_service.dart frontend/lib/services/token_storage.dart schedule_exact_alarm + boot_completed client &amp; device layer">
+          <rect class="node-shape" x="416" y="66" width="310" height="96" rx="10" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="571" y="95.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#78350F">On-Device Alarm &amp; Offline Store</text><text x="571" y="111.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#B45309">OfflineRxStore · LocalAlarmService</text><text x="571" y="126.25" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#B45309">flutter_local_notifications ^23.2.0</text><text x="571" y="140.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#B45309">TokenStorage (_token &amp; v2_patient_token)</text>
+          
+          <rect x="666.1" y="57" width="51.9" height="18" rx="9" fill="#D97706"/>
+          <text x="692.0500000000001" y="69.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">OFFLINE</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="public_web_user" data-search="patient / public browser reads / landing page &amp; non-pdf /privacy en / ta / hi · grievance officer info triggers android / ios app links web/src/app/page.tsx web/src/app/privacy/page.tsx / /privacy client &amp; device layer">
+          <rect class="node-shape" x="786" y="66" width="280" height="96" rx="10" fill="#ECFEFF" stroke="#0891B2" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="926" y="95.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#164E63">Patient / Public Browser</text><text x="926" y="111.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">Reads / landing page &amp; non-PDF /privacy</text><text x="926" y="126.25" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">en / ta / hi · Grievance Officer info</text><text x="926" y="140.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">Triggers Android / iOS App Links</text>
+          
+          <rect x="1006.1" y="57" width="51.9" height="18" rx="9" fill="#0891B2"/>
+          <text x="1032.05" y="69.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">BROWSER</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="admin_browser" data-search="admin operator browser slimmed admin console (/admin/*) retail pharmacy approvals · audit logs dpdp 72h incidents &amp; grievances web/src/components/adminshell.tsx web/src/app/admin/login/page.tsx /admin/login /admin/* client &amp; device layer">
+          <rect class="node-shape" x="1118" y="66" width="270" height="96" rx="10" fill="#ECFEFF" stroke="#0891B2" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="1253" y="95.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#164E63">Admin Operator Browser</text><text x="1253" y="111.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">Slimmed Admin Console (/admin/*)</text><text x="1253" y="126.25" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">Retail Pharmacy Approvals · Audit Logs</text><text x="1253" y="140.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">DPDP 72h Incidents &amp; Grievances</text>
+          
+          <rect x="1334" y="57" width="46" height="18" rx="9" fill="#0891B2"/>
+          <text x="1357" y="69.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">ADMIN</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="caddy_proxy" data-search="caddy reverse proxy deploy/caddyfile · tls termination hsts · security headers · size caps .well-known/* json content-type deploy/caddyfile docker-compose.prod.yml https :443 -&gt; web / backend edge &amp; web layer">
+          <rect class="node-shape" x="56" y="244" width="340" height="96" rx="10" fill="#ECFEFF" stroke="#0891B2" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="226" y="273.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#164E63">Caddy Reverse Proxy</text><text x="226" y="289.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">deploy/Caddyfile · TLS termination</text><text x="226" y="304.25" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">HSTS · Security headers · Size caps</text><text x="226" y="318.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">.well-known/* JSON Content-Type</text>
+          
+          <rect x="330.4" y="235" width="57.6" height="18" rx="9" fill="#0891B2"/>
+          <text x="359.2" y="247.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">TLS EDGE</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="next_public" data-search="next.js public &amp; well-known web/ (default .next) · / · ○ /privacy /.well-known/assetlinks.json /.well-known/apple-app-site-association web/next.config.ts web/src/app/.well-known/assetlinks.json/route.ts web/src/app/.well-known/apple-app-site-association/route.ts /.well-known/assetlinks.json /.well-known/apple-app-site-association edge &amp; web layer">
+          <rect class="node-shape" x="466" y="244" width="420" height="96" rx="10" fill="#ECFEFF" stroke="#0891B2" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="676" y="273.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#164E63">Next.js Public &amp; Well-Known</text><text x="676" y="289.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">web/ (default .next) · / · ○ /privacy</text><text x="676" y="304.25" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">/.well-known/assetlinks.json</text><text x="676" y="318.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">/.well-known/apple-app-site-association</text>
+          
+          <rect x="803.3" y="235" width="74.7" height="18" rx="9" fill="#0891B2"/>
+          <text x="840.65" y="247.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">next@16.5.2</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="next_admin" data-search="next.js slimmed admin console /admin/login · adminshell · audit logs dpdp 72h &amp; grievances · retail approvals parked doctor routes return http 404 web/src/lib/featureflags.ts web/src/lib/serversession.ts web/src/app/admin/(console)/layout.tsx /api/v1/admin/audit-logs?limit=1 edge &amp; web layer">
+          <rect class="node-shape" x="946" y="244" width="442" height="96" rx="10" fill="#ECFEFF" stroke="#0891B2" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="1167" y="273.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#164E63">Next.js Slimmed Admin Console</text><text x="1167" y="289.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">/admin/login · AdminShell · Audit Logs</text><text x="1167" y="304.25" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">DPDP 72h &amp; Grievances · Retail Approvals</text><text x="1167" y="318.75" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">Parked doctor routes return HTTP 404</text>
+          
+          <rect x="1328.1" y="235" width="51.9" height="18" rx="9" fill="#0891B2"/>
+          <text x="1354.05" y="247.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">SLIMMED</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="dual_jwt_gate" data-search="dual jwt &amp; revocation gate apiclient routes /api/* → v1 _token /v1/patient* → v2_patient_token checks users.token_version stale jwt → 401 token_revoked backend/src/middleware/auth.js frontend/lib/services/api_client.dart /api/v1/auth/patient/logout backend api &amp; security layer">
+          <rect class="node-shape" x="56" y="426" width="280" height="112" rx="10" fill="#F1F5F9" stroke="#334155" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="196" y="456.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#0F172A">Dual JWT &amp; Revocation Gate</text><text x="196" y="472.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">ApiClient routes /api/* → v1 _token</text><text x="196" y="487" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">/v1/patient* → v2_patient_token</text><text x="196" y="501.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">Checks users.token_version</text><text x="196" y="516" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">Stale JWT → 401 TOKEN_REVOKED</text>
+          
+          <rect x="264.7" y="417" width="63.300000000000004" height="18" rx="9" fill="#334155"/>
+          <text x="296.34999999999997" y="429.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">AUTH GATE</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="v1_pharmacy_api" data-search="pharmacy finder api /api/* legacy locator endpoints 77 pharmacies · 31 medicines hub owners &amp; stock queries informational lookup only backend/src/index.js backend/src/routes/ /api/* /api/* backend api &amp; security layer">
+          <rect class="node-shape" x="368" y="426" width="230" height="112" rx="10" fill="#ECFDF5" stroke="#059669" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="483" y="456.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#064E3B">Pharmacy Finder API</text><text x="483" y="472.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#047857">/api/* legacy locator endpoints</text><text x="483" y="487" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#047857">77 pharmacies · 31 medicines</text><text x="483" y="501.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#047857">Hub owners &amp; stock queries</text><text x="483" y="516" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#047857">Informational lookup only</text>
+          
+          <rect x="543.8" y="417" width="46.2" height="18" rx="9" fill="#059669"/>
+          <text x="566.9" y="429.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">v1.2.0</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="v2_patient_api" data-search="patient &amp; dpdp api /api/v1/patient/* · auth/logout en/ta/hi notices &amp; consents caregivers · grievances · erasure uuid /adherence/sync backend/src/routes/patientrx.routes.js backend/src/routes/auth.routes.js /api/v1/patient/adherence/sync /api/v1/patient/erasure-request backend api &amp; security layer">
+          <rect class="node-shape" x="626" y="426" width="260" height="112" rx="10" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="756" y="456.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#4C1D95">Patient &amp; DPDP API</text><text x="756" y="472.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#6D28D9">/api/v1/patient/* · Auth/Logout</text><text x="756" y="487" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#6D28D9">en/ta/hi notices &amp; consents</text><text x="756" y="501.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#6D28D9">Caregivers · Grievances · Erasure</text><text x="756" y="516" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#6D28D9">UUID /adherence/sync</text>
+          
+          <rect x="820.4" y="417" width="57.6" height="18" rx="9" fill="#7C3AED"/>
+          <text x="849.1999999999999" y="429.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">DPDP API</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="admin_api" data-search="admin &amp; privacy api /api/v1/admin/* · audit logs retail pharmacy approvals dpdp incident &amp; grievance desk /api/v1/privacy/* backend/src/app.js backend/src/routes/ /api/v1/admin/audit-logs?limit=1 /api/v1/privacy/* backend api &amp; security layer">
+          <rect class="node-shape" x="914" y="426" width="230" height="112" rx="10" fill="#ECFEFF" stroke="#0891B2" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="1029" y="456.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#164E63">Admin &amp; Privacy API</text><text x="1029" y="472.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">/api/v1/admin/* · Audit logs</text><text x="1029" y="487" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">Retail pharmacy approvals</text><text x="1029" y="501.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">DPDP incident &amp; grievance desk</text><text x="1029" y="516" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#0E7490">/api/v1/privacy/*</text>
+          
+          <rect x="1072.7" y="417" width="63.300000000000004" height="18" rx="9" fill="#0891B2"/>
+          <text x="1104.3500000000001" y="429.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">ADMIN API</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="health_gate" data-search="feature flag &amp; health enable_doctor_portal=false 404 feature_disabled (parked) get /health/ready (pg check) securitylogger phi redaction backend/src/config/env.js backend/src/app.js backend/src/utils/securitylogger.js /health/ready backend api &amp; security layer">
+          <rect class="node-shape" x="1172" y="426" width="216" height="112" rx="10" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="1280" y="456.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#78350F">Feature Flag &amp; Health</text><text x="1280" y="472.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#B45309">ENABLE_DOCTOR_PORTAL=false</text><text x="1280" y="487" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#B45309">404 FEATURE_DISABLED (parked)</text><text x="1280" y="501.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#B45309">GET /health/ready (PG check)</text><text x="1280" y="516" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#B45309">securityLogger PHI redaction</text>
+          
+          <rect x="1316.7" y="417" width="63.300000000000004" height="18" rx="9" fill="#D97706"/>
+          <text x="1348.3500000000001" y="429.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">FLAG GATE</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="postgres_db" data-search="postgresql 16 (private network) no public 5432 · migrations 001–013 intact pharmacies · medicines · hubs · users (token_version) patient_profiles · consent_records · v2_dose_logs v2_caregiver_links · v2_patient_erasure_requests · audit backend/migrations/013_patient_consent_erasure_and_device_sync.sql docker-compose.prod.yml postgres:16 (internal only) data, storage &amp; ops layer">
+          <rect class="node-shape" x="116" y="656" width="460" height="120" rx="10" fill="#F1F5F9" stroke="#334155" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="346" y="690.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#0F172A">PostgreSQL 16 (Private Network)</text><text x="346" y="706.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">No public 5432 · Migrations 001–013 intact</text><text x="346" y="721" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">Pharmacies · Medicines · Hubs · users (token_version)</text><text x="346" y="735.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">patient_profiles · consent_records · v2_dose_logs</text><text x="346" y="750" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">v2_caregiver_links · v2_patient_erasure_requests · Audit</text>
+          
+          <rect x="522" y="647" width="46" height="18" rx="9" fill="#334155"/>
+          <text x="545" y="659.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">PG 16</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="storage_adapter" data-search="encrypted storageadapter localencryptedstorageadapter (dev) s3encryptedstorageadapter (prod) app-layer envelope encryption zero plaintext temp files · signed urls backend/src/services/storage/s3compatibledriver.js backend/src/services/storage/index.js storage_driver=local|s3 data, storage &amp; ops layer">
+          <rect class="node-shape" x="646" y="656" width="350" height="120" rx="10" fill="#F1F5F9" stroke="#334155" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="821" y="690.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#0F172A">Encrypted StorageAdapter</text><text x="821" y="706.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">LocalEncryptedStorageAdapter (dev)</text><text x="821" y="721" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">S3EncryptedStorageAdapter (prod)</text><text x="821" y="735.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">App-layer envelope encryption</text><text x="821" y="750" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#334155">Zero plaintext temp files · Signed URLs</text>
+          
+          <rect x="913.3" y="647" width="74.7" height="18" rx="9" fill="#334155"/>
+          <text x="950.65" y="659.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">AES-256-GCM</text>
+        
+        </g>
+      
+        <g class="fc-node" data-id="pg_backup" data-search="encrypted backups &amp; ops deploy/pg_backup.sh · aes-256 pg_dump retention schedule + restore drill dpdp operational readiness target milestone: may 13, 2027 deploy/pg_backup.sh docs/dpdp_launch_checklist.md pg_dump -&gt; aes-256 encrypted archive data, storage &amp; ops layer">
+          <rect class="node-shape" x="1056" y="656" width="332" height="120" rx="10" fill="#ECFDF5" stroke="#059669" stroke-width="1.6" filter="url(#t1-shadow)"/>
+          <text x="1222" y="690.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="12.5" font-weight="800" fill="#064E3B">Encrypted Backups &amp; Ops</text><text x="1222" y="706.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#047857">deploy/pg_backup.sh · AES-256 pg_dump</text><text x="1222" y="721" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#047857">Retention schedule + restore drill</text><text x="1222" y="735.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#047857">DPDP operational readiness</text><text x="1222" y="750" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="10.2" font-weight="500" fill="#047857">Target milestone: May 13, 2027</text>
+          
+          <rect x="1311" y="647" width="69" height="18" rx="9" fill="#059669"/>
+          <text x="1345.5" y="659.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, " segoe="" ui",="" roboto,="" helvetica,="" arial,="" sans-serif"="" font-size="9" font-weight="800" fill="#FFFFFF" letter-spacing="0.03em">OPS &amp; DPDP</text>
+        
+        </g>
+      </svg>

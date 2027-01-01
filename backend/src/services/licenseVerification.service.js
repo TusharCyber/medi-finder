@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const path = require('path');
+const env = require('../config/env');
 const { getStateLicensePortalUrl } = require('../config/stateLicensePortals');
 const { AppError } = require('../utils/errors');
 const ocrImage = require('../utils/ocrImage');
@@ -181,7 +182,7 @@ function formatDateYmd(value) {
 }
 
 function runSandboxSignal(normalizedLicense) {
-  if (process.env.ALLOW_LICENSE_SANDBOX !== 'true') {
+  if (env.nodeEnv === 'production' || process.env.ALLOW_LICENSE_SANDBOX !== 'true') {
     return null;
   }
   if (!normalizedLicense.startsWith('TEST-') && !comparableLicenseKey(normalizedLicense).startsWith('TEST')) {

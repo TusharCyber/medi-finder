@@ -5,6 +5,7 @@ const env = require('../config/env');
 const pool = require('../db/pool');
 const { authenticate, authorize } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
+const { verifyCaptcha } = require('../middleware/verifyCaptcha');
 const { asyncHandler } = require('../utils/asyncHandler');
 const { AppError } = require('../utils/errors');
 const { safeString, sanitizeText } = require('../utils/sanitize');
@@ -48,7 +49,7 @@ const optionalRadiusSchema = z
     const num = Number(str);
     if (!Number.isFinite(num) || num <= 0 || num > 20000) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'radius_km must be between 0.1 and 20000 or "all"',
       });
       return z.NEVER;
@@ -120,6 +121,7 @@ const licenseDocumentInputSchema = z
     data_base64: z.string().min(4).max(4 * 1024 * 1024).optional(),
     dataBase64: z.string().min(4).max(4 * 1024 * 1024).optional(),
   })
+  .strict()
   .optional()
   .nullable();
 
@@ -130,42 +132,47 @@ const optionalExpiryDateSchema = z
   .optional()
   .nullable();
 
-const createPharmacySchema = z.object({
-  pharmacy_name: safeString(2, 200),
-  license_number: safeString(3, 100),
-  license_type: z.enum(ALLOWED_LICENSE_TYPES).optional().nullable(),
-  license_expiry_date: optionalExpiryDateSchema,
-  license_document: licenseDocumentInputSchema,
-  address: safeString(4, 500),
-  city: safeString(2, 100).optional().nullable(),
-  state: safeString(2, 100).optional().nullable(),
-  pincode: safeString(3, 20).optional().nullable(),
-  latitude: z.coerce.number().min(-90).max(90),
-  longitude: z.coerce.number().min(-180).max(180),
-  phone: phoneField,
-});
+const createPharmacySchema = z
+  .object({
+    pharmacy_name: safeString(2, 200),
+    license_number: safeString(3, 100),
+    license_type: z.enum(ALLOWED_LICENSE_TYPES).optional().nullable(),
+    license_expiry_date: optionalExpiryDateSchema,
+    license_document: licenseDocumentInputSchema,
+    address: safeString(4, 500),
+    city: safeString(2, 100).optional().nullable(),
+    state: safeString(2, 100).optional().nullable(),
+    pincode: safeString(3, 20).optional().nullable(),
+    latitude: z.coerce.number().min(-90).max(90),
+    longitude: z.coerce.number().min(-180).max(180),
+    phone: phoneField,
+  })
+  .strict();
 
-const updatePharmacySchema = z.object({
-  pharmacy_name: safeString(2, 200).optional(),
-  license_number: safeString(3, 100).optional(),
-  license_type: z.enum(ALLOWED_LICENSE_TYPES).optional().nullable(),
-  license_expiry_date: optionalExpiryDateSchema,
-  license_document: licenseDocumentInputSchema,
-  resubmit: z.boolean().optional(),
-  address: safeString(4, 500).optional(),
-  city: safeString(2, 100).optional().nullable(),
-  state: safeString(2, 100).optional().nullable(),
-  pincode: safeString(3, 20).optional().nullable(),
-  latitude: z.coerce.number().min(-90).max(90).optional(),
-  longitude: z.coerce.number().min(-180).max(180).optional(),
-  phone: phoneField,
-});
+const updatePharmacySchema = z
+  .object({
+    pharmacy_name: safeString(2, 200).optional(),
+    license_number: safeString(3, 100).optional(),
+    license_type: z.enum(ALLOWED_LICENSE_TYPES).optional().nullable(),
+    license_expiry_date: optionalExpiryDateSchema,
+    license_document: licenseDocumentInputSchema,
+    resubmit: z.boolean().optional(),
+    address: safeString(4, 500).optional(),
+    city: safeString(2, 100).optional().nullable(),
+    state: safeString(2, 100).optional().nullable(),
+    pincode: safeString(3, 20).optional().nullable(),
+    latitude: z.coerce.number().min(-90).max(90).optional(),
+    longitude: z.coerce.number().min(-180).max(180).optional(),
+    phone: phoneField,
+  })
+  .strict();
 
 // Pharmacist registers their pharmacy (always starts as PENDING; never auto-approved)
 router.post(
   '/',
   authenticate,
   authorize('PHARMACIST'),
+  verifyCaptcha('register_pharmacy'),
   validate(createPharmacySchema),
   asyncHandler(async (req, res) => {
     const existing = await pool.query(
