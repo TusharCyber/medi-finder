@@ -1,7 +1,7 @@
 const env = require('../config/env');
 const { haversineDistanceKm } = require('./geospatial');
 
-const USER_AGENT = 'MediFindRemind/1.1.0 (https://medifind-remind.vercel.app)';
+const USER_AGENT = `MediFindRemind/1.2.0 (https://${env.appDomain})`;
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
 const geocodeCache = new Map();

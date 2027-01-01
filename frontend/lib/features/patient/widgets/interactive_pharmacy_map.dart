@@ -12,6 +12,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/providers/role_sync_providers.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/json_parse.dart';
 import '../../../core/widgets/botanical_motion.dart';
 
 class NearbyPharmacyOffer {
@@ -42,14 +43,14 @@ class NearbyPharmacyOffer {
   factory NearbyPharmacyOffer.fromJson(Map<String, dynamic> json) {
     final verifiedRaw = json['last_verified_at']?.toString();
     return NearbyPharmacyOffer(
-      inventoryId: (json['inventory_id'] as num?)?.toInt() ?? 0,
-      medicineId: (json['medicine_id'] as num?)?.toInt() ?? 0,
+      inventoryId: safeInt(json['inventory_id']),
+      medicineId: safeInt(json['medicine_id']),
       brandName: (json['brand_name'] ?? '').toString(),
       genericSalt: (json['generic_salt'] ?? '').toString(),
       dosageForm: (json['dosage_form'] ?? '').toString(),
       strength: (json['strength'] ?? '').toString(),
-      unitPrice: (json['price'] ?? json['unit_price'] as num?)?.toDouble() ?? 0,
-      availableQty: (json['available_qty'] as num?)?.toInt() ?? 0,
+      unitPrice: safeDouble(json['price'] ?? json['unit_price']),
+      availableQty: safeInt(json['available_qty']),
       stockStatus: (json['stock_status'] ?? 'in_stock').toString(),
       lastVerifiedAt:
           verifiedRaw != null ? DateTime.tryParse(verifiedRaw) : null,
@@ -115,7 +116,7 @@ class NearbyPharmacyItem {
         List<Map<String, dynamic>>.from(json['matched_medicines'] ?? []);
     final src = (json['source'] ?? 'partner').toString();
     return NearbyPharmacyItem(
-      pharmacyId: (json['pharmacy_id'] as num).toInt(),
+      pharmacyId: safeInt(json['pharmacy_id']),
       pharmacyName: (json['pharmacy_name'] ?? '').toString(),
       address: (json['address'] ?? '').toString(),
       city: (json['city'] ?? 'India').toString(),
@@ -123,18 +124,18 @@ class NearbyPharmacyItem {
       pincode: json['pincode']?.toString(),
       country: (json['country'] ?? 'India').toString(),
       phone: json['phone']?.toString(),
-      latitude: (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] as num).toDouble(),
+      latitude: safeDouble(json['latitude']),
+      longitude: safeDouble(json['longitude']),
       isVerified: src == 'partner' &&
           (json['is_verified'] == true ||
               json['verification_status'] == 'APPROVED'),
       openingHours: (json['opening_hours'] ?? '08:00-22:00').toString(),
       is24Hours: json['is_24_hours'] == true,
       isOpenNow: json['is_open_now'] != false,
-      distanceKm: (json['distance_km'] as num?)?.toDouble() ?? 0.0,
+      distanceKm: safeDouble(json['distance_km']),
       stockStatus: (json['stock_status'] ?? 'in_stock').toString(),
-      lowestPrice: (json['lowest_price'] as num?)?.toDouble(),
-      availableQty: (json['available_qty'] as num?)?.toInt(),
+      lowestPrice: safeDoubleOrNull(json['lowest_price']),
+      availableQty: safeIntOrNull(json['available_qty']),
       lastVerifiedAt:
           verifiedRaw != null ? DateTime.tryParse(verifiedRaw) : null,
       source: src,
@@ -160,7 +161,7 @@ class _SuggestMedicine {
 
   factory _SuggestMedicine.fromJson(Map<String, dynamic> json) =>
       _SuggestMedicine(
-        medicineId: (json['medicine_id'] as num).toInt(),
+        medicineId: safeInt(json['medicine_id']),
         brandName: (json['brand_name'] ?? '').toString(),
         genericSalt: (json['generic_salt'] ?? '').toString(),
         strength: (json['strength'] ?? '').toString(),
@@ -191,8 +192,8 @@ class _GeocodePlace {
         city: json['city']?.toString(),
         state: json['state']?.toString(),
         pincode: json['pincode']?.toString(),
-        lat: (json['lat'] as num).toDouble(),
-        lng: (json['lng'] as num).toDouble(),
+        lat: safeDouble(json['lat']),
+        lng: safeDouble(json['lng']),
         source: (json['source'] ?? 'database').toString(),
       );
 }
@@ -219,11 +220,11 @@ class _StateStat {
   factory _StateStat.fromJson(Map<String, dynamic> json) => _StateStat(
         state: (json['state'] ?? '').toString(),
         region: (json['region'] ?? 'Other').toString(),
-        pharmacyCount: (json['pharmacy_count'] as num?)?.toInt() ?? 0,
-        demoCount: (json['demo_count'] as num?)?.toInt() ?? 0,
-        partnerCount: (json['partner_count'] as num?)?.toInt() ?? 0,
-        centerLat: (json['center_lat'] as num).toDouble(),
-        centerLng: (json['center_lng'] as num).toDouble(),
+        pharmacyCount: safeInt(json['pharmacy_count']),
+        demoCount: safeInt(json['demo_count']),
+        partnerCount: safeInt(json['partner_count']),
+        centerLat: safeDouble(json['center_lat']),
+        centerLng: safeDouble(json['center_lng']),
       );
 }
 

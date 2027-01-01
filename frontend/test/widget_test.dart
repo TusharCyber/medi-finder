@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medifind_remind/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('LoginScreen renders empty fields and all 6 demo accounts',
+  testWidgets('LoginScreen renders empty fields and hides demo logins by default',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(const ProviderScope(child: MediFindRemindApp()));
     await tester.pumpAndSettle();
 
@@ -23,11 +25,8 @@ void main() {
       expect(field.controller?.text ?? '', isEmpty);
     }
 
-    expect(find.text('Patient'), findsOneWidget);
-    expect(find.text('Caregiver'), findsOneWidget);
-    expect(find.text('Pharmacist 1'), findsOneWidget);
-    expect(find.text('Pharmacist 2'), findsOneWidget);
-    expect(find.text('Pharmacist 3'), findsOneWidget);
-    expect(find.text('Admin'), findsOneWidget);
+    expect(find.text('Quick Demo Login (Password123!)'), findsNothing);
+    expect(find.text('Patient'), findsNothing);
+    expect(find.text('Admin'), findsNothing);
   });
 }

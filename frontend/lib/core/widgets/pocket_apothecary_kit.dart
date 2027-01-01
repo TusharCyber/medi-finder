@@ -3,10 +3,12 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../constants/legal_info.dart';
 import '../config/app_config.dart';
 import '../theme/app_theme.dart';
 import 'botanical_motion.dart';
 import 'clinical_adaptive_shell.dart';
+import 'legal_dialogs.dart';
 
 bool get _isWidgetTest => WidgetsBinding.instance.runtimeType
     .toString()
@@ -31,6 +33,7 @@ Future<void> showPocketInfoSheet(
   VoidCallback? onSignOut,
 }) {
   final palette = ClinicalPalette.of(context);
+  final rootContext = context;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: palette.card,
@@ -116,8 +119,30 @@ Future<void> showPocketInfoSheet(
             ),
             const SizedBox(height: 16),
             const ThemeModeToggleButton(showLabel: true),
+            const SizedBox(height: 12),
+            const MedicalDisclaimerBlock(),
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.gavel_rounded, color: palette.primary),
+              title: const Text(
+                'About & Legal',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              ),
+              subtitle: const Text(
+                'Copyright, medical disclaimer & dataset licenses',
+                style: TextStyle(fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.pop(ctx);
+                if (rootContext.mounted) {
+                  showLegalAboutDialog(rootContext);
+                }
+              },
+            ),
             if (onSignOut != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: () {
                   Navigator.pop(ctx);
@@ -135,6 +160,16 @@ Future<void> showPocketInfoSheet(
                 label: const Text('Sign Out'),
               ),
             ],
+            const SizedBox(height: 10),
+            Text(
+              LegalInfo.copyrightNotice,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: palette.textSecondary,
+              ),
+            ),
           ],
         ),
       ),

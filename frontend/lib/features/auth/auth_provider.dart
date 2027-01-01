@@ -1,13 +1,16 @@
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/role_sync_providers.dart';
+import '../../core/services/local_alarm_service.dart';
+import '../../core/services/offline_rx_store.dart';
 import '../../core/services/push_notification_service.dart';
+import '../../core/services/token_storage.dart';
 import 'auth_models.dart';
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  static const _tokenKey = 'medifind_jwt_token';
   static const _userKey = 'medifind_user_json';
 
   final Ref _ref;
@@ -19,11 +22,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> restoreSession() async {
     try {
+      final token = await TokenStorage.readToken();
+      final v2Token = await TokenStorage.readV2PatientToken();
       final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString(_tokenKey);
       final userJson = prefs.getString(_userKey);
       if (token != null && token.isNotEmpty && userJson != null) {
         _api.setToken(token);
+        _api.setV2PatientToken(v2Token);
         final cachedUser = UserModel.fromJson(
           jsonDecode(userJson) as Map<String, dynamic>,
         );
@@ -57,17 +62,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> login({
     required String identifier,
     required String password,
+    String? captchaToken,
   }) async {
     state = state.copyWith(loading: true, clearError: true);
     try {
       final res = await _api.dio.post(
         '/auth/login',
         data: {'identifier': identifier.trim(), 'password': password},
+        options: ApiClient.captchaOptions(captchaToken),
       );
       final token = res.data['token'] as String;
+      final v2PatientToken = res.data['v2_patient_token'] as String?;
       final user = UserModel.fromJson(res.data['user'] as Map<String, dynamic>);
 
-      await _persistSession(token, user);
+      await _persistSession(token, user, v2PatientToken: v2PatientToken);
       invalidateAllRoleProviders(_ref);
       state =
           AuthState(initializing: false, loading: false, user: user, token: token);
@@ -86,6 +94,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String? phone,
     required String password,
     required String role,
+    String? captchaToken,
   }) async {
     state = state.copyWith(loading: true, clearError: true);
     try {
@@ -98,8 +107,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
           'password': password,
           'role': role,
         },
+        options: ApiClient.captchaOptions(captchaToken),
       );
       final token = res.data['token'] as String?;
+      final v2PatientToken = res.data['v2_patient_token'] as String?;
       final user = UserModel.fromJson(res.data['user'] as Map<String, dynamic>);
 
       if (token == null) {
@@ -111,7 +122,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return false;
       }
 
-      await _persistSession(token, user);
+      await _persistSession(token, user, v2PatientToken: v2PatientToken);
       invalidateAllRoleProviders(_ref);
       state =
           AuthState(initializing: false, loading: false, user: user, token: token);
@@ -128,17 +139,45 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(clearError: true);
   }
 
-  Future<void> _persistSession(String token, UserModel user) async {
+  Future<void> _persistSession(
+    String token,
+    UserModel user, {
+    String? v2PatientToken,
+  }) async {
     _api.setToken(token);
+    await TokenStorage.writeToken(token);
+    if (v2PatientToken != null && v2PatientToken.isNotEmpty) {
+      _api.setV2PatientToken(v2PatientToken);
+      await TokenStorage.writeV2PatientToken(v2PatientToken);
+    } else {
+      _api.setV2PatientToken(null);
+      await TokenStorage.deleteV2PatientToken();
+    }
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, token);
     await prefs.setString(_userKey, jsonEncode(user.toJson()));
   }
 
   Future<void> logout() async {
+    if (_api.v2PatientToken != null && _api.v2PatientToken!.isNotEmpty) {
+      try {
+        await _api.dio.post(
+          '/v1/auth/patient/logout',
+          options: Options(
+            sendTimeout: const Duration(seconds: 3),
+            receiveTimeout: const Duration(seconds: 3),
+          ),
+        );
+      } catch (_) {
+        // Best-effort revocation; proceed with local sign-out cleanly even offline.
+      }
+    }
     _api.setToken(null);
+    _api.setV2PatientToken(null);
+    await TokenStorage.deleteToken();
+    await TokenStorage.deleteV2PatientToken();
+    await LocalAlarmService.cancelAllMedicationAlarms();
+    await OfflineRxStore.clearAllLocalData();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
     await prefs.remove(_userKey);
     invalidateAllRoleProviders(_ref);
     state = const AuthState(initializing: false, loading: false);

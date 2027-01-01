@@ -5,6 +5,7 @@ const env = require('../config/env');
 const pool = require('../db/pool');
 const { authenticate } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
+const { verifyCaptcha } = require('../middleware/verifyCaptcha');
 const { asyncHandler } = require('../utils/asyncHandler');
 const { AppError } = require('../utils/errors');
 const { recognizeImageText } = require('../utils/ocrImage');
@@ -93,6 +94,7 @@ router.post(
   '/extract',
   ocrLimiter,
   authenticate,
+  verifyCaptcha('ocr_extract'),
   validate(extractSchema),
   asyncHandler(async (req, res) => {
     const { imageBase64, rawText: suppliedText, mode } = req.body;

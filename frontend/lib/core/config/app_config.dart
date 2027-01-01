@@ -2,6 +2,10 @@ import 'package:flutter/foundation.dart';
 
 class AppConfig {
   static const String appVersion = '1.2.0';
+  static const String appDomain = String.fromEnvironment(
+    'APP_DOMAIN',
+    defaultValue: 'medifind-remind.vercel.app',
+  );
 
   static const String _envApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
@@ -11,6 +15,27 @@ class AppConfig {
     'CARTO_API_KEY',
     defaultValue: '',
   );
+  static const String turnstileSiteKey = String.fromEnvironment(
+    'TURNSTILE_SITE_KEY',
+    defaultValue: '',
+  );
+  static const String _envTurnstilePageUrl = String.fromEnvironment(
+    'TURNSTILE_PAGE_URL',
+    defaultValue: '',
+  );
+
+  static bool get isTurnstileEnabled => turnstileSiteKey.trim().isNotEmpty;
+
+  /// Hosted HTTPS origin serving captcha.html (for native Android WebView hostname validation).
+  static String get turnstileHelperBaseUrl {
+    if (_envTurnstilePageUrl.trim().isNotEmpty) {
+      return _envTurnstilePageUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    }
+    if (kIsWeb) {
+      return Uri.base.origin;
+    }
+    return 'https://$appDomain';
+  }
 
   /// Uses --dart-define=API_BASE_URL=... if provided (normalizing trailing '/api').
   /// On Web (kIsWeb), defaults to relative '/api' for same-origin Express or Vercel rewrites.

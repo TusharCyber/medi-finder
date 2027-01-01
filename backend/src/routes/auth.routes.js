@@ -8,10 +8,12 @@ const pool = require('../db/pool');
 const env = require('../config/env');
 const { authenticate } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
+const { verifyCaptcha } = require('../middleware/verifyCaptcha');
 const { asyncHandler } = require('../utils/asyncHandler');
 const { AppError } = require('../utils/errors');
 const { logSecurityEvent } = require('../utils/securityLogger');
 const { safeString, strongPasswordSchema } = require('../utils/sanitize');
+const { signRoleAccessToken } = require('../services/v2Auth.service');
 
 const router = express.Router();
 
@@ -42,6 +44,7 @@ const registerSchema = z
     password: strongPasswordSchema,
     role: z.enum(['PATIENT', 'CAREGIVER', 'PHARMACIST', 'ADMIN']).default('PATIENT'),
   })
+  .strict()
   .refine((data) => Boolean(data.email) || Boolean(data.phone), {
     message: 'Either email or phone is required',
     path: ['email'],
@@ -54,27 +57,36 @@ const loginSchema = z
     phone: z.string().trim().max(30).optional(),
     password: z.string().min(1).max(128),
   })
+  .strict()
   .refine(
     (data) => Boolean(data.identifier || data.email || data.phone),
     { message: 'Email, phone, or identifier is required', path: ['identifier'] }
   );
 
-const fcmSchema = z.object({
-  fcm_token: z.string().trim().min(1).max(4096),
-});
+const fcmSchema = z
+  .object({
+    fcm_token: z.string().trim().min(1).max(4096),
+  })
+  .strict();
 
-const verifyEmailSchema = z.object({
-  token: z.string().trim().min(16).max(256),
-});
+const verifyEmailSchema = z
+  .object({
+    token: z.string().trim().min(16).max(256),
+  })
+  .strict();
 
-const requestResetSchema = z.object({
-  identifier: safeString(3, 255),
-});
+const requestResetSchema = z
+  .object({
+    identifier: safeString(3, 255),
+  })
+  .strict();
 
-const resetPasswordSchema = z.object({
-  token: z.string().trim().min(16).max(256),
-  new_password: strongPasswordSchema,
-});
+const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(16).max(256),
+    new_password: strongPasswordSchema,
+  })
+  .strict();
 
 function sha256Hex(raw) {
   return crypto.createHash('sha256').update(raw).digest('hex');
@@ -87,6 +99,7 @@ function signToken(user) {
       role: user.role,
       email: user.email,
       phone: user.phone,
+      token_version: user.token_version ?? 1,
     },
     env.jwtSecret,
     {
@@ -99,6 +112,7 @@ function signToken(user) {
 router.post(
   '/register',
   authLimiter,
+  verifyCaptcha('register'),
   validate(registerSchema),
   asyncHandler(async (req, res) => {
     const { full_name, password, role } = req.body;
@@ -127,7 +141,7 @@ router.post(
          email_verified, email_verification_token_hash, email_verification_expires_at
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING user_id, full_name, email, phone, role, email_verified, fcm_token, created_at`,
+       RETURNING user_id, full_name, email, phone, role, email_verified, fcm_token, token_version, created_at`,
       [
         full_name,
         normalizedEmail,
@@ -141,6 +155,20 @@ router.post(
     );
 
     const user = result.rows[0];
+    if (user.role === 'PATIENT') {
+      await pool.query(
+        `INSERT INTO patient_profiles (owner_user_id, patient_code, relationship, full_name, phone)
+         VALUES ($1, $2, 'SELF', $3, $4)
+         ON CONFLICT DO NOTHING`,
+        [
+          user.user_id,
+          `MFR-PAT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+          user.full_name,
+          user.phone,
+        ]
+      );
+    }
+
     logSecurityEvent('REGISTER_SUCCESS', {
       ip: req.ip,
       userId: user.user_id,
@@ -157,7 +185,15 @@ router.post(
     }
 
     const token = signToken(user);
-    return res.status(201).json({ token, user });
+    const v2PatientToken =
+      user.role === 'PATIENT'
+        ? signRoleAccessToken({ user: { ...user, token_version: 1 }, mfaVerified: false })
+        : undefined;
+    return res.status(201).json({
+      token,
+      ...(v2PatientToken ? { v2_patient_token: v2PatientToken } : {}),
+      user,
+    });
   })
 );
 
@@ -195,6 +231,7 @@ router.post(
 router.post(
   '/request-password-reset',
   authLimiter,
+  verifyCaptcha('request_password_reset'),
   validate(requestResetSchema),
   asyncHandler(async (req, res) => {
     const identifier = req.body.identifier.trim();
@@ -231,6 +268,7 @@ router.post(
 router.post(
   '/reset-password',
   authLimiter,
+  verifyCaptcha('reset_password'),
   validate(resetPasswordSchema),
   asyncHandler(async (req, res) => {
     const tokenHash = sha256Hex(req.body.token);
@@ -264,6 +302,7 @@ router.post(
 router.post(
   '/login',
   authLimiter,
+  verifyCaptcha('login'),
   validate(loginSchema),
   asyncHandler(async (req, res) => {
     const rawIdentifier = (
@@ -275,7 +314,7 @@ router.post(
     const { password } = req.body;
 
     const result = await pool.query(
-      `SELECT user_id, full_name, email, phone, password_hash, role, email_verified, fcm_token, created_at
+      `SELECT user_id, full_name, email, phone, password_hash, role, email_verified, fcm_token, token_version, created_at
        FROM users
        WHERE LOWER(email) = LOWER($1) OR phone = $1
        LIMIT 1`,
@@ -328,8 +367,19 @@ router.post(
       role: safeUser.role,
     });
 
-    const token = signToken(safeUser);
-    res.json({ token, user: safeUser });
+    const token = signToken({ ...safeUser, token_version: user.token_version ?? 1 });
+    const v2PatientToken =
+      safeUser.role === 'PATIENT'
+        ? signRoleAccessToken({
+            user: { ...safeUser, token_version: user.token_version ?? 1 },
+            mfaVerified: false,
+          })
+        : undefined;
+    res.json({
+      token,
+      ...(v2PatientToken ? { v2_patient_token: v2PatientToken } : {}),
+      user: safeUser,
+    });
   })
 );
 

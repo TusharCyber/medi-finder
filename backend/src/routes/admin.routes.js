@@ -1,5 +1,7 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
+const env = require('../config/env');
 const pool = require('../db/pool');
 const { authenticate, authorize } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
@@ -13,6 +15,20 @@ const {
 } = require('../services/licenseVerification.service');
 
 const router = express.Router();
+
+const licenseMutationLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 25,
+  skip: () => env.nodeEnv === 'test',
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many license verification requests. Please wait a moment.',
+    },
+  },
+});
 
 const CHECK_STATUS_VALUES = [
   'UNVERIFIED',
@@ -33,18 +49,22 @@ const FLAGGED_CHECK_STATUSES = [
   'NEEDS_MANUAL_REVIEW',
 ];
 
-const verifySchema = z.object({
-  status: z.enum(['APPROVED', 'REJECTED']),
-  rejection_reason: optionalSafeString(500),
-  override_unverified: z.boolean().optional(),
-  override_notes: optionalSafeString(1000),
-  notes: optionalSafeString(1000),
-});
+const verifySchema = z
+  .object({
+    status: z.enum(['APPROVED', 'REJECTED']),
+    rejection_reason: optionalSafeString(500),
+    override_unverified: z.boolean().optional(),
+    override_notes: optionalSafeString(1000),
+    notes: optionalSafeString(1000),
+  })
+  .strict();
 
-const rejectSchema = z.object({
-  rejection_reason: optionalSafeString(500),
-  notes: optionalSafeString(500),
-});
+const rejectSchema = z
+  .object({
+    rejection_reason: optionalSafeString(500),
+    notes: optionalSafeString(500),
+  })
+  .strict();
 
 const approveSchema = z
   .object({
@@ -52,12 +72,28 @@ const approveSchema = z
     override_notes: optionalSafeString(1000),
     notes: optionalSafeString(1000),
   })
+  .strict()
   .optional()
   .default({});
 
-const verdictSchema = z.object({
-  verdict: z.enum(['GENUINE', 'NOT_GENUINE']),
-  notes: optionalSafeString(1000),
+const verdictSchema = z
+  .object({
+    verdict: z.enum(['GENUINE', 'NOT_GENUINE']),
+    notes: optionalSafeString(1000),
+  })
+  .strict();
+
+const listPharmaciesQuerySchema = z.object({
+  status: z
+    .preprocess(
+      (v) => (typeof v === 'string' && v.trim() ? v.trim().toUpperCase() : undefined),
+      z.enum(['PENDING', 'APPROVED', 'REJECTED']).optional()
+    ),
+  check_status: z
+    .preprocess(
+      (v) => (typeof v === 'string' && v.trim() ? v.trim().toUpperCase() : undefined),
+      z.enum(['FLAGGED', ...CHECK_STATUS_VALUES]).optional()
+    ),
 });
 
 const pharmacyIdParam = z.object({
@@ -77,10 +113,10 @@ router.get(
   '/pharmacies',
   authenticate,
   authorize('ADMIN'),
+  validate(listPharmaciesQuerySchema, 'query'),
   asyncHandler(async (req, res) => {
-    const status = typeof req.query.status === 'string' ? req.query.status.trim().toUpperCase() : '';
-    const checkStatus =
-      typeof req.query.check_status === 'string' ? req.query.check_status.trim().toUpperCase() : '';
+    const status = req.query.status || '';
+    const checkStatus = req.query.check_status || '';
 
     const params = [];
     const conditions = [];
@@ -132,6 +168,7 @@ router.post(
   '/pharmacies/:pharmacyId/verify-license',
   authenticate,
   authorize('ADMIN'),
+  licenseMutationLimiter,
   validate(pharmacyIdParam, 'params'),
   asyncHandler(async (req, res) => {
     const client = await pool.connect();
@@ -184,6 +221,7 @@ router.patch(
   '/pharmacies/:pharmacyId/license-verdict',
   authenticate,
   authorize('ADMIN'),
+  licenseMutationLimiter,
   validate(pharmacyIdParam, 'params'),
   validate(verdictSchema),
   asyncHandler(async (req, res) => {
@@ -451,6 +489,7 @@ router.patch(
   '/pharmacies/:pharmacyId/verify',
   authenticate,
   authorize('ADMIN'),
+  licenseMutationLimiter,
   validate(pharmacyIdParam, 'params'),
   validate(verifySchema),
   asyncHandler(handleStatusChange)
@@ -460,6 +499,7 @@ router.patch(
   '/pharmacies/:pharmacyId/status',
   authenticate,
   authorize('ADMIN'),
+  licenseMutationLimiter,
   validate(pharmacyIdParam, 'params'),
   validate(verifySchema),
   asyncHandler(handleStatusChange)
@@ -469,6 +509,7 @@ router.post(
   '/pharmacies/:pharmacyId/approve',
   authenticate,
   authorize('ADMIN'),
+  licenseMutationLimiter,
   validate(pharmacyIdParam, 'params'),
   validate(approveSchema),
   asyncHandler(async (req, res) => {
@@ -488,6 +529,7 @@ router.post(
   '/pharmacies/:pharmacyId/reject',
   authenticate,
   authorize('ADMIN'),
+  licenseMutationLimiter,
   validate(pharmacyIdParam, 'params'),
   validate(rejectSchema),
   asyncHandler(async (req, res) => {

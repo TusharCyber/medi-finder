@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/json_parse.dart';
 import '../data/world_map_geo_data.dart';
 import 'botanical_map_detail_card.dart';
 
@@ -29,15 +30,15 @@ class WorldHubMedicine {
 
   factory WorldHubMedicine.fromJson(Map<String, dynamic> json) {
     return WorldHubMedicine(
-      inventoryId: (json['inventoryId'] as num).toInt(),
-      medicineId: (json['medicineId'] as num).toInt(),
+      inventoryId: safeInt(json['inventoryId']),
+      medicineId: safeInt(json['medicineId']),
       brandName: (json['brandName'] ?? '').toString(),
       genericSalt: (json['genericSalt'] ?? '').toString(),
       dosageForm: (json['dosageForm'] ?? '').toString(),
       strength: (json['strength'] ?? '').toString(),
       batchNumber: (json['batchNumber'] ?? '').toString(),
-      unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
-      availableQty: (json['availableQty'] as num?)?.toInt() ?? 0,
+      unitPrice: safeDouble(json['unitPrice']),
+      availableQty: safeInt(json['availableQty']),
     );
   }
 
@@ -92,17 +93,15 @@ class WorldPharmacyHub {
     }
 
     return WorldPharmacyHub(
-      id: (json['id'] as num).toInt(),
+      id: safeInt(json['id']),
       name: (json['name'] ?? '').toString(),
       city: (json['city'] ?? '').toString(),
       country: (json['country'] ?? '').toString(),
       address: (json['address'] ?? '').toString(),
-      lat: (json['lat'] as num).toDouble(),
-      lng: (json['lng'] as num).toDouble(),
-      totalMedicinesInStock:
-          (json['totalMedicinesInStock'] as num?)?.toInt() ?? 0,
-      totalAvailableUnits:
-          (json['totalAvailableUnits'] as num?)?.toInt() ?? 0,
+      lat: safeDouble(json['lat']),
+      lng: safeDouble(json['lng']),
+      totalMedicinesInStock: safeInt(json['totalMedicinesInStock']),
+      totalAvailableUnits: safeInt(json['totalAvailableUnits']),
       isLowStock: json['isLowStock'] == true,
       hasMatch: json['hasMatch'] == true,
       matchedMedicines: parseMeds(json['matchedMedicines']),

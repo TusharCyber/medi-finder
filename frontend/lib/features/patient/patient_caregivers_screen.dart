@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/widgets/common_widgets.dart';
 
 class PatientCaregiversScreen extends ConsumerStatefulWidget {
@@ -30,11 +31,13 @@ class _PatientCaregiversScreenState
     });
     try {
       final res = await ref.read(apiClientProvider).dio.get('/caregivers/links');
+      if (!mounted) return;
       setState(() {
         _links = List<Map<String, dynamic>>.from(res.data['links'] ?? []);
         _loading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       final err = ref.read(apiClientProvider).normalizeError(e);
       setState(() {
         _error = err.message;
@@ -101,7 +104,7 @@ class _PatientCaregiversScreenState
         itemBuilder: (ctx, i) {
           final l = _links[i];
           final status = (l['status'] ?? '').toString();
-          final linkId = l['link_id'] as int;
+          final linkId = safeInt(l['link_id']);
 
           return Card(
             margin: const EdgeInsets.only(bottom: 10),

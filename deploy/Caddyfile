@@ -1,0 +1,33 @@
+{$APP_DOMAIN} {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@wellknown path /.well-known/assetlinks.json /.well-known/apple-app-site-association
+	handle @wellknown {
+		header Content-Type application/json
+		header Cache-Control "public, max-age=3600"
+		reverse_proxy web:3000
+	}
+
+	@api path /api/* /health/*
+	handle @api {
+		request_body {
+			max_size 15MB
+		}
+		reverse_proxy backend:5001
+	}
+
+	handle {
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy web:3000
+	}
+}

@@ -488,8 +488,8 @@ class _AdminPharmaciesScreenState extends ConsumerState<AdminPharmaciesScreen> {
   }
 
   Future<void> _openPortalUrl(String rawUrl) async {
-    final uri = Uri.tryParse(rawUrl);
-    if (uri == null) return;
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return;
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
@@ -914,6 +914,17 @@ class _AdminPharmaciesScreenState extends ConsumerState<AdminPharmaciesScreen> {
                 ),
                 onPressed: () =>
                     ref.read(themeModeProvider.notifier).toggle(),
+              ),
+              IconButton(
+                tooltip: 'About & Legal',
+                icon: const Icon(Icons.info_outline_rounded,
+                    color: Colors.white),
+                onPressed: () => showPocketInfoSheet(
+                  context,
+                  roleLabel: 'Admin Console',
+                  userName: user?.fullName,
+                  onSignOut: () => ref.read(authProvider.notifier).logout(),
+                ),
               ),
               IconButton(
                 tooltip: 'Sign Out',

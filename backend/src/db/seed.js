@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const env = require('../config/env');
 const pool = require('./pool');
@@ -48,6 +49,27 @@ const MEDICINES_SEED = [
   ['Ventolin Inhaler', 'Salbutamol', 'Inhaler', '100mcg', 'GSK'],
   // Vitamin D3
   ['Calcirol D3', 'Vitamin D3', 'Capsule', '60000 IU', 'Cadila'],
+];
+
+const V2_MEDICINE_CLASSES = {
+  // LIST_O (OTC / low-risk across all modes)
+  'Paracetamol': { teleconsultClass: 'LIST_O', scheduleCategory: 'OTC', isHabitForming: false },
+  'Cetirizine': { teleconsultClass: 'LIST_O', scheduleCategory: 'OTC', isHabitForming: false },
+  'Vitamin D3': { teleconsultClass: 'LIST_O', scheduleCategory: 'OTC', isHabitForming: false },
+  // LIST_B (follow-up / add-on medications in teleconsult)
+  'Amoxicillin + Clavulanic Acid': { teleconsultClass: 'LIST_B', scheduleCategory: 'SCHEDULE_H', isHabitForming: false },
+  'Azithromycin': { teleconsultClass: 'LIST_B', scheduleCategory: 'SCHEDULE_H', isHabitForming: false },
+};
+
+const V2_EXTRA_DRUG_REFERENCE = [
+  ['ORAL REHYDRATION SALTS', 'ORS WHO Formula', 'SACHET', '20.5 g', 'LIST_O', 'OTC', false],
+  ['GLIMEPIRIDE', 'Glimepiride 2', 'TABLET', '2 mg', 'LIST_B', 'SCHEDULE_H', false],
+  ['LOSARTAN POTASSIUM', 'Losartan 50', 'TABLET', '50 mg', 'LIST_B', 'SCHEDULE_H', false],
+  ['ALPRAZOLAM', 'Alprazolam 0.5', 'TABLET', '0.5 mg', 'PROHIBITED', 'SCHEDULE_H1', true],
+  ['ZOLPIDEM TARTRATE', 'Zolpidem 10', 'TABLET', '10 mg', 'PROHIBITED', 'SCHEDULE_H1', true],
+  ['MORPHINE SULFATE', 'Morphine Sulfate 10', 'TABLET', '10 mg', 'PROHIBITED', 'NDPS', true],
+  ['METHYLPHENIDATE', 'Methylphenidate 10', 'TABLET', '10 mg', 'PROHIBITED', 'SCHEDULE_X', true],
+  ['KETAMINE HYDROCHLORIDE', 'Ketamine HCl 50', 'INJECTION', '50 mg/ml', 'PROHIBITED', 'SCHEDULE_X', true],
 ];
 
 const GLOBAL_PHARMACY_HUBS = [
@@ -327,15 +349,44 @@ const GLOBAL_PHARMACY_HUBS = [
 ];
 
 async function seedDatabase({ reset = true } = {}) {
+  const isProduction = env.nodeEnv === 'production' || process.env.NODE_ENV === 'production';
+  if (isProduction) {
+    throw new Error(
+      'REFUSING to run demo/dev seedDatabase() when NODE_ENV=production. Use explicit production catalogue migrations instead.'
+    );
+  }
+
   await runMigrations();
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    if (reset) {
+    if (reset && !isProduction) {
       await client.query(`
         TRUNCATE TABLE
+          mfa_recovery_requests,
+          password_reset_tokens,
+          admin_review_queue,
+          ai_verification_decisions,
+          ai_verification_jobs,
+          prescription_dispense_events,
+          prescription_qr_tokens,
+          v2_dose_logs,
+          v2_medication_schedules,
+          prescription_items,
+          prescriptions,
+          doctor_patient_links,
+          consent_records,
+          rx_templates,
+          doctor_profiles,
+          hospital_staff_directory,
+          hospitals,
+          patient_profiles,
+          v2_drug_reference,
+          grievance_tickets,
+          security_incidents,
+          audit_logs,
           dose_logs,
           patient_medicines,
           stock_transactions,
@@ -352,6 +403,88 @@ async function seedDatabase({ reset = true } = {}) {
       `);
     }
 
+    const medicineRows = [];
+    for (const [brand, salt, form, strength, mfg] of MEDICINES_SEED) {
+      const cls = V2_MEDICINE_CLASSES[salt] || {
+        teleconsultClass: 'LIST_A',
+        scheduleCategory: 'SCHEDULE_H',
+        isHabitForming: false,
+      };
+      const mRes = await client.query(
+        `INSERT INTO medicines (
+           brand_name, generic_salt, generic_name, dosage_form, strength, manufacturer,
+           teleconsult_class, schedule_category, is_habit_forming
+         )
+         VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (brand_name, strength, dosage_form) DO UPDATE
+           SET generic_salt = EXCLUDED.generic_salt,
+               generic_name = COALESCE(medicines.generic_name, EXCLUDED.generic_name),
+               teleconsult_class = EXCLUDED.teleconsult_class,
+               schedule_category = EXCLUDED.schedule_category,
+               is_habit_forming = EXCLUDED.is_habit_forming
+         RETURNING medicine_id, brand_name, generic_salt, dosage_form, strength, teleconsult_class`,
+        [
+          brand,
+          salt,
+          form,
+          strength,
+          mfg,
+          cls.teleconsultClass,
+          cls.scheduleCategory,
+          cls.isHabitForming,
+        ]
+      );
+      medicineRows.push(mRes.rows[0]);
+
+      await client.query(
+        `INSERT INTO v2_drug_reference (
+           medicine_id, generic_name, brand_name, form, strength,
+           teleconsult_class, schedule_category, is_habit_forming
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (generic_name, strength, form) DO UPDATE
+           SET medicine_id = COALESCE(v2_drug_reference.medicine_id, EXCLUDED.medicine_id),
+               teleconsult_class = EXCLUDED.teleconsult_class,
+               schedule_category = EXCLUDED.schedule_category,
+               is_habit_forming = EXCLUDED.is_habit_forming`,
+        [
+          mRes.rows[0].medicine_id,
+          salt.toUpperCase(),
+          brand,
+          form.toUpperCase(),
+          strength,
+          cls.teleconsultClass,
+          cls.scheduleCategory,
+          cls.isHabitForming,
+        ]
+      );
+    }
+
+    for (const [genericName, brandName, form, strength, tClass, schedCat, habit] of V2_EXTRA_DRUG_REFERENCE) {
+      await client.query(
+        `INSERT INTO v2_drug_reference (
+           medicine_id, generic_name, brand_name, form, strength,
+           teleconsult_class, schedule_category, is_habit_forming
+         )
+         VALUES (NULL, $1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (generic_name, strength, form) DO UPDATE
+           SET brand_name = EXCLUDED.brand_name,
+               teleconsult_class = EXCLUDED.teleconsult_class,
+               schedule_category = EXCLUDED.schedule_category,
+               is_habit_forming = EXCLUDED.is_habit_forming`,
+        [genericName, brandName, form, strength, tClass, schedCat, habit]
+      );
+    }
+
+    // Never seed demo accounts, default passwords, or demo hubs in production
+    if (isProduction) {
+      await client.query('COMMIT');
+      console.log(
+        `Production seed completed: ${MEDICINES_SEED.length} canonical medicines synced (demo users skipped).`
+      );
+      return;
+    }
+
     const demoHash = await bcrypt.hash('Password123!', env.bcryptRounds);
 
     const usersRes = await client.query(
@@ -362,7 +495,9 @@ async function seedDatabase({ reset = true } = {}) {
          ('Vikram Patel', 'pharmacist2@medifind.local', '+919800000002', $1, 'PHARMACIST', TRUE),
          ('Suresh Nair', 'pharmacist3@medifind.local', '+919800000003', $1, 'PHARMACIST', TRUE),
          ('Aarav Mehta', 'patient@medifind.local', '+919876543211', $1, 'PATIENT', TRUE),
-         ('Meera Mehta', 'caregiver@medifind.local', '+919876543212', $1, 'CAREGIVER', TRUE)
+         ('Meera Mehta', 'caregiver@medifind.local', '+919876543212', $1, 'CAREGIVER', TRUE),
+         ('Dr. Kavya Krishnan', 'doctor@medifind.local', '+919800000010', $1, 'DOCTOR', TRUE),
+         ('Dr. Arjun Karthik', 'doctor.pending@medifind.local', '+919800000011', $1, 'DOCTOR', TRUE)
        ON CONFLICT (email) DO UPDATE
          SET password_hash = EXCLUDED.password_hash,
              email_verified = TRUE,
@@ -372,11 +507,408 @@ async function seedDatabase({ reset = true } = {}) {
     );
 
     const byEmail = Object.fromEntries(usersRes.rows.map((u) => [u.email, u]));
+    const adminUser = byEmail['admin@medifind.local'];
     const pharmacist1 = byEmail['pharmacist@medifind.local'];
     const pharmacist2 = byEmail['pharmacist2@medifind.local'];
     const pharmacist3 = byEmail['pharmacist3@medifind.local'];
     const patient = byEmail['patient@medifind.local'];
     const caregiver = byEmail['caregiver@medifind.local'];
+    const verifiedDoctorUser = byEmail['doctor@medifind.local'];
+    const pendingDoctorUser = byEmail['doctor.pending@medifind.local'];
+
+    // Seed Active Hospital HOSP-CBE-001 (dev-only invite code: CBE-INVITE-2026)
+    const devInviteHash = crypto
+      .createHash('sha256')
+      .update('CBE-INVITE-2026')
+      .digest('hex');
+    const hospRes = await client.query(
+      `INSERT INTO hospitals (
+         hospital_code, name, city, state, address, hfr_id, official_email_domain,
+         invite_code_hash, status, next_doctor_seq
+       )
+       VALUES (
+         'HOSP-CBE-001', 'Kovai Medical Centre & Hospital', 'Coimbatore', 'Tamil Nadu',
+         '99 Avinashi Road, Coimbatore, Tamil Nadu', 'HFR-IN-CBE-001', 'medifind.local',
+         $1, 'ACTIVE', 2
+       )
+       ON CONFLICT (hospital_code) DO UPDATE
+         SET status = 'ACTIVE',
+             invite_code_hash = EXCLUDED.invite_code_hash,
+             updated_at = NOW()
+       RETURNING id`,
+      [devInviteHash]
+    );
+    const seedHospitalId = hospRes.rows[0].id;
+
+    // Populate Authoritative Hospital Staff Directory for HOSP-CBE-001 (all 4 lean roles)
+    const dirRows = [
+      ['KMCH-DOC-001', 'Dr. Kavya Krishnan', 'DOCTOR', 'PHYSICIAN', 'Senior Consultant Cardiologist', 'Cardiology', 'doctor@medifind.local', '+919800000010', 'ACTIVE', 'TNMC-54321', 'Tamil Nadu Medical Council', 'MBBS', ['MD (General Medicine)', 'DM (Cardiology)']],
+      ['KMCH-EMP-002', 'Dr. Arjun Karthik', 'DOCTOR', 'PHYSICIAN', 'Resident Medical Officer', 'General Medicine', 'doctor.pending@medifind.local', '+919800000011', 'ACTIVE', 'TNMC-99214', 'Tamil Nadu Medical Council', 'MBBS', []],
+      ['KMCH-EMP-441', 'Dr. Meera Subramanian', 'DOCTOR', 'PHYSICIAN', 'Consultant Physician', 'Internal Medicine', 'meera.subramanian@medifind.local', '+919800000012', 'ACTIVE', 'TNMC-2026-1001', 'Tamil Nadu Medical Council', 'MBBS', ['MD (General Medicine)']],
+      ['KMCH-EMP-442', 'Dr. Siddharth Rao', 'DOCTOR', 'PHYSICIAN', 'Consultant Nephrologist', 'Nephrology', 'siddharth.rao@medifind.local', '+919800000013', 'ACTIVE', 'TNMC-2026-1002', 'Tamil Nadu Medical Council', 'MBBS', ['MD (General Medicine)', 'DM (Nephrology)']],
+      ['KMCH-EMP-77889', 'Dr. Storage Check', 'DOCTOR', 'PHYSICIAN', 'Medical Officer', 'General Medicine', 'doctor.storage@medifind.local', '+919800000014', 'ACTIVE', 'KA-DOC-77889', 'Karnataka Medical Council', 'MBBS', []],
+      ['KMCH-EMP-8888', 'Dr. Priya Ramanathan', 'DOCTOR', 'PHYSICIAN', 'Consultant Pediatrician', 'Pediatrics', 'bad.invite@medifind.local', '+919800000015', 'ACTIVE', 'TNMC-2026-8888', 'Tamil Nadu Medical Council', 'MBBS', ['DNB (Pediatrics)']],
+      ['KMCH-EMP-SPOOF', 'Dr. Arjun Karthik', 'DOCTOR', 'PHYSICIAN', 'Consultant Cardiologist', 'Cardiology', 'spoof.cardio@medifind.local', '+919800000016', 'ACTIVE', 'TNMC-99214', 'Tamil Nadu Medical Council', 'MBBS', ['DM (Cardiology)']],
+      ['KMCH-EMP-BLACKLIST', 'Dr. Blacklisted Fraud', 'DOCTOR', 'PHYSICIAN', 'Visiting Consultant', 'General Medicine', 'blacklisted.doc@medifind.local', '+919800000017', 'ACTIVE', 'BLACKLISTED-999', 'Tamil Nadu Medical Council', 'MBBS', []],
+      ['KMCH-DEN-001', 'Dr. Sneha Dental', 'DOCTOR', 'DENTIST', 'Senior Dental Surgeon', 'Dentistry', 'sneha.dental@medifind.local', '+919800000018', 'ACTIVE', 'DCI-2026-2001', 'Tamil Nadu Dental Council', 'BDS', ['MDS (Orthodontics)']],
+      ['KMCH-PA-001', 'Ananya PA', 'CLINICAL_SUPPORT', 'PA', 'Senior Physician Assistant', 'Cardiology', 'ananya.pa@medifind.local', '+919800000019', 'ACTIVE', null, null, 'B.Sc PA', []],
+      ['KMCH-NUR-001', 'Divya Nurse', 'CLINICAL_SUPPORT', 'NURSE', 'Senior Staff Nurse', 'Cardiology ICU', 'divya.nurse@medifind.local', '+919800000020', 'ACTIVE', 'TNNMC-2026-3001', 'Tamil Nadu Nurses and Midwives Council', 'B.Sc Nursing', []],
+      ['KMCH-FD-001', 'Ramesh FrontDesk', 'CLINICAL_SUPPORT', 'FRONT_DESK', 'Front Desk Coordinator', 'Outpatient Reception', 'ramesh.fd@medifind.local', '+919800000021', 'ACTIVE', null, null, 'BBA Healthcare', []],
+      ['KMCH-PHM-001', 'Karthik Pharmacist', 'HOSPITAL_PHARMACIST', 'PHARMACIST', 'Senior Clinical Pharmacist', 'Hospital Pharmacy', 'karthik.pharm@medifind.local', '+919800000022', 'ACTIVE', 'TNPC-2026-4001', 'Tamil Nadu Pharmacy Council', 'B.Pharm', []],
+      ['KMCH-ADM-001', 'Meenakshi Hospital Admin', 'HOSPITAL_ADMIN', 'HOSPITAL_ADMIN', 'Hospital Directory Administrator', 'Administration', 'hosp.admin@medifind.local', '+919800000023', 'ACTIVE', null, null, 'MHA', []],
+      ['KMCH-RES-001', 'Dr. Former Staff', 'DOCTOR', 'PHYSICIAN', 'Former Resident', 'General Medicine', 'resigned.doc@medifind.local', '+919800000024', 'RESIGNED', 'TNMC-RESIGNED-1', 'Tamil Nadu Medical Council', 'MBBS', []],
+    ];
+
+    const staffDirByEmpId = new Map();
+    for (const r of dirRows) {
+      const sdRes = await client.query(
+        `INSERT INTO hospital_staff_directory (
+           hospital_id, staff_employee_id, full_name, role_code, clinical_subtype,
+           designation_title, department, official_email, phone, employment_status,
+           council_reg_number, state_council, primary_qualification, additional_qualifications
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
+         ON CONFLICT (hospital_id, staff_employee_id) DO UPDATE
+           SET full_name = EXCLUDED.full_name,
+               role_code = EXCLUDED.role_code,
+               clinical_subtype = EXCLUDED.clinical_subtype,
+               designation_title = EXCLUDED.designation_title,
+               department = EXCLUDED.department,
+               employment_status = EXCLUDED.employment_status,
+               council_reg_number = EXCLUDED.council_reg_number,
+               state_council = EXCLUDED.state_council,
+               primary_qualification = EXCLUDED.primary_qualification,
+               additional_qualifications = EXCLUDED.additional_qualifications,
+               updated_at = NOW()
+         RETURNING id, staff_employee_id`,
+        [
+          seedHospitalId,
+          r[0],
+          r[1],
+          r[2],
+          r[3],
+          r[4],
+          r[5],
+          r[6],
+          r[7],
+          r[8],
+          r[9],
+          r[10],
+          r[11],
+          JSON.stringify(r[12]),
+        ]
+      );
+      staffDirByEmpId.set(r[0], sdRes.rows[0].id);
+    }
+
+    // Seed V2 Doctor Profiles (1 APPROVED with issued doctor_login_id + 1 PENDING)
+    const verifiedDocRes = await client.query(
+      `INSERT INTO doctor_profiles (
+         user_id, hospital_id, hospital_staff_directory_id, hospital_staff_id_ref,
+         doctor_login_id, full_name, qualification, primary_qualification, additional_qualifications,
+         role_code, clinical_subtype, designation_title, department, rx_authority, portal_access_scope,
+         reg_number, state_council, hpr_id,
+         verification_status, verified_by, verified_at,
+         clinic_name, clinic_address, clinic_phone
+       )
+       VALUES (
+         $1, $2, $4, 'KMCH-DOC-001',
+         'MFR-DOC-HOSP-CBE-001-0001', 'Dr. Kavya Krishnan',
+         'MBBS, MD (General Medicine), DM (Cardiology)', 'MBBS',
+         '["MD (General Medicine)", "DM (Cardiology)"]'::jsonb,
+         'DOCTOR', 'PHYSICIAN', 'Senior Consultant Cardiologist', 'Cardiology', 'FULL_RX', 'CLINICAL_RX',
+         'TNMC-54321', 'Tamil Nadu Medical Council', 'HPR-IN-88412',
+         'APPROVED', $3, NOW(),
+         'Lotus Polyclinic', '42 Luz Church Road, Mylapore, Chennai, Tamil Nadu', '+914424981122'
+       )
+       ON CONFLICT (user_id) DO UPDATE
+         SET verification_status = 'APPROVED',
+             hospital_id = EXCLUDED.hospital_id,
+             hospital_staff_directory_id = EXCLUDED.hospital_staff_directory_id,
+             hospital_staff_id_ref = EXCLUDED.hospital_staff_id_ref,
+             role_code = EXCLUDED.role_code,
+             clinical_subtype = EXCLUDED.clinical_subtype,
+             designation_title = EXCLUDED.designation_title,
+             department = EXCLUDED.department,
+             rx_authority = EXCLUDED.rx_authority,
+             portal_access_scope = EXCLUDED.portal_access_scope,
+             doctor_login_id = COALESCE(doctor_profiles.doctor_login_id, EXCLUDED.doctor_login_id),
+             verified_by = EXCLUDED.verified_by,
+             updated_at = NOW()
+       RETURNING doctor_id`,
+      [
+        verifiedDoctorUser.user_id,
+        seedHospitalId,
+        adminUser.user_id,
+        staffDirByEmpId.get('KMCH-DOC-001'),
+      ]
+    );
+    const verifiedDoctorId = verifiedDocRes.rows[0].doctor_id;
+
+    const existingAiDec = await client.query(
+      'SELECT id FROM ai_verification_decisions WHERE doctor_profile_id = $1 LIMIT 1',
+      [verifiedDoctorId]
+    );
+    if (existingAiDec.rowCount === 0) {
+      const seedMergedDossier = {
+        schema_version: '1.0',
+        generated_at: new Date().toISOString(),
+        certificate_scan_summary: { auth_status: 'GENUINE', clarity_score: 98, tamper_indicators: [] },
+        blacklist_status: 'CLEAR',
+        duplicate_check: { employee_claimed: false, reg_number_claimed: false, doc_hash_reused: false },
+        field_matrix: [
+          {
+            field: 'full_name',
+            form_value: 'Dr. Kavya Krishnan',
+            certificate_scan_value: 'Dr. Kavya Krishnan',
+            hospital_db_value: 'Dr. Kavya Krishnan',
+            council_registry_value: 'Dr. Kavya Krishnan',
+            match_status: 'MATCH',
+          },
+          {
+            field: 'additional_qualifications',
+            form_value: ['MD (General Medicine)', 'DM (Cardiology)'],
+            certificate_scan_value: ['MD (General Medicine)', 'DM (Cardiology)'],
+            hospital_db_value: ['MD (General Medicine)', 'DM (Cardiology)'],
+            council_registry_value: ['MD (General Medicine)', 'DM (Cardiology)'],
+            match_status: 'MATCH',
+          },
+        ],
+        conflicts: [],
+        merge_integrity_status: 'ALL_MATCHED',
+      };
+      const seedAiDec = await client.query(
+        `INSERT INTO ai_verification_decisions (
+           doctor_profile_id, user_id, attempt_number,
+           certificate_auth_status, hospital_db_status, registry_status, merge_integrity_status,
+           decision, decision_source, confidence_score, risk_score,
+           summary_reason, checks_json, evidence_refs_json, merged_dossier_json,
+           processing_ms, model_version, retention_until
+         )
+         VALUES (
+           $1, $2, 1,
+           'GENUINE', 'MATCHED', 'MATCHED', 'ALL_MATCHED',
+           'APPROVED', 'AI_AGENT', 97.50, 4.00,
+           'Verified active hospital HOSP-CBE-001 staff directory record KMCH-DOC-001, Tamil Nadu Medical Council registration TNMC-54321 multi-field match, clear disciplinary record, and valid credential dossier.',
+           $3::jsonb, $4::jsonb, $5::jsonb,
+           840, 'seeded-deterministic-v2', NOW() + INTERVAL '1 year'
+         )
+         RETURNING id`,
+        [
+          verifiedDoctorId,
+          verifiedDoctorUser.user_id,
+          JSON.stringify([
+            { code: 'HOSPITAL_AUTH', status: 'PASS', detail: 'Active hospital HOSP-CBE-001.' },
+            { code: 'HOSPITAL_DB_MATCH', status: 'PASS', detail: 'Staff record KMCH-DOC-001 matched.' },
+            { code: 'REGISTRY_MATCH', status: 'PASS', detail: 'TNMC-54321 matched.' },
+            { code: 'BLACKLIST_CLEAR', status: 'PASS', detail: 'Clear.' },
+          ]),
+          JSON.stringify({ hospitalCode: 'HOSP-CBE-001' }),
+          JSON.stringify(seedMergedDossier),
+        ]
+      );
+      await client.query(
+        'UPDATE doctor_profiles SET ai_last_decision_id = $1 WHERE doctor_id = $2',
+        [seedAiDec.rows[0].id, verifiedDoctorId]
+      );
+    }
+
+    await client.query(
+      `INSERT INTO doctor_profiles (
+         user_id, hospital_id, hospital_staff_directory_id, hospital_staff_id_ref,
+         full_name, qualification, primary_qualification, role_code, clinical_subtype,
+         designation_title, department, rx_authority, portal_access_scope,
+         reg_number, state_council,
+         verification_status, clinic_name, clinic_address, clinic_phone
+       )
+       VALUES (
+         $1, $2, $3, 'KMCH-EMP-002',
+         'Dr. Arjun Karthik', 'MBBS', 'MBBS', 'DOCTOR', 'PHYSICIAN',
+         'Resident Medical Officer', 'General Medicine', 'FULL_RX', 'CLINICAL_RX',
+         'TNMC-99214', 'Tamil Nadu Medical Council',
+         'PENDING', 'Noor Health Clinic', '19 Avinashi Road, Coimbatore, Tamil Nadu', '+914222301199'
+       )
+       ON CONFLICT (user_id) DO NOTHING`,
+      [pendingDoctorUser.user_id, seedHospitalId, staffDirByEmpId.get('KMCH-EMP-002')]
+    );
+
+    // Seed 5 Favorite Rx Templates for the verified doctor
+    const existingTpl = await client.query(
+      'SELECT COUNT(*)::int AS cnt FROM rx_templates WHERE doctor_id = $1',
+      [verifiedDoctorId]
+    );
+    if (existingTpl.rows[0].cnt === 0) {
+      const doctorTemplates = [
+        [
+          'Viral Fever & Body Ache',
+          [
+            {
+              generic_name: 'PARACETAMOL',
+              brand_name: 'Dolo 650',
+              form: 'TABLET',
+              strength: '650 mg',
+              dose_amount: '1 tablet',
+              frequency_code: '1-0-1',
+              times_suggested: ['08:00', '20:00'],
+              meal_relation: 'AFTER_FOOD',
+              duration_days: 3,
+              total_quantity: 6,
+              refills_allowed: 0,
+              teleconsult_class: 'LIST_O',
+              instructions_en: 'Take after meals if fever exceeds 100 F',
+            },
+            {
+              generic_name: 'ORAL REHYDRATION SALTS',
+              brand_name: 'ORS WHO Formula',
+              form: 'SACHET',
+              strength: '20.5 g',
+              dose_amount: '1 sachet in 1L water',
+              frequency_code: '1-1-1',
+              times_suggested: ['09:00', '14:00', '19:00'],
+              meal_relation: 'ANYTIME',
+              duration_days: 3,
+              total_quantity: 9,
+              refills_allowed: 0,
+              teleconsult_class: 'LIST_O',
+              instructions_en: 'Sip fluids regularly throughout the day',
+            },
+          ],
+        ],
+        [
+          'Hypertension Follow-Up Refill',
+          [
+            {
+              generic_name: 'AMLODIPINE',
+              brand_name: 'Amlopres 5',
+              form: 'TABLET',
+              strength: '5 mg',
+              dose_amount: '1 tablet',
+              frequency_code: '1-0-0',
+              times_suggested: ['08:00'],
+              meal_relation: 'AFTER_FOOD',
+              duration_days: 30,
+              total_quantity: 30,
+              refills_allowed: 1,
+              teleconsult_class: 'LIST_A',
+              instructions_en: 'Take every morning after breakfast',
+            },
+            {
+              generic_name: 'LOSARTAN POTASSIUM',
+              brand_name: 'Losartan 50',
+              form: 'TABLET',
+              strength: '50 mg',
+              dose_amount: '1 tablet',
+              frequency_code: '0-0-1',
+              times_suggested: ['20:00'],
+              meal_relation: 'AFTER_FOOD',
+              duration_days: 30,
+              total_quantity: 30,
+              refills_allowed: 1,
+              teleconsult_class: 'LIST_B',
+              instructions_en: 'Take at bedtime; monitor BP weekly',
+            },
+          ],
+        ],
+        [
+          'Type 2 Diabetes Refill',
+          [
+            {
+              generic_name: 'METFORMIN HYDROCHLORIDE',
+              brand_name: 'Glycomet 500',
+              form: 'TABLET',
+              strength: '500 mg',
+              dose_amount: '1 tablet',
+              frequency_code: '1-0-1',
+              times_suggested: ['08:00', '20:00'],
+              meal_relation: 'AFTER_FOOD',
+              duration_days: 30,
+              total_quantity: 60,
+              refills_allowed: 1,
+              teleconsult_class: 'LIST_A',
+              instructions_en: 'Take after breakfast and dinner',
+            },
+            {
+              generic_name: 'GLIMEPIRIDE',
+              brand_name: 'Glimepiride 2',
+              form: 'TABLET',
+              strength: '2 mg',
+              dose_amount: '1 tablet',
+              frequency_code: '1-0-0',
+              times_suggested: ['07:30'],
+              meal_relation: 'BEFORE_FOOD',
+              duration_days: 30,
+              total_quantity: 30,
+              refills_allowed: 0,
+              teleconsult_class: 'LIST_B',
+              instructions_en: 'Take 15 minutes before breakfast',
+            },
+          ],
+        ],
+        [
+          'Acute Gastritis & Acid Reflux',
+          [
+            {
+              generic_name: 'PANTOPRAZOLE',
+              brand_name: 'Pan 40',
+              form: 'TABLET',
+              strength: '40 mg',
+              dose_amount: '1 tablet',
+              frequency_code: '1-0-0',
+              times_suggested: ['07:00'],
+              meal_relation: 'EMPTY_STOMACH',
+              duration_days: 14,
+              total_quantity: 14,
+              refills_allowed: 0,
+              teleconsult_class: 'LIST_A',
+              instructions_en: 'Take 30 minutes before breakfast',
+            },
+          ],
+        ],
+        [
+          'Seasonal Allergic Rhinitis',
+          [
+            {
+              generic_name: 'CETIRIZINE',
+              brand_name: 'Zyrtec 10',
+              form: 'TABLET',
+              strength: '10 mg',
+              dose_amount: '1 tablet',
+              frequency_code: '0-0-1',
+              times_suggested: ['21:00'],
+              meal_relation: 'AFTER_FOOD',
+              duration_days: 7,
+              total_quantity: 7,
+              refills_allowed: 0,
+              teleconsult_class: 'LIST_O',
+              instructions_en: 'Take at night; may cause mild drowsiness',
+            },
+          ],
+        ],
+      ];
+
+      for (const [title, items] of doctorTemplates) {
+        await client.query(
+          `INSERT INTO rx_templates (doctor_id, title, items_json)
+           VALUES ($1, $2, $3::jsonb)`,
+          [verifiedDoctorId, title, JSON.stringify(items)]
+        );
+      }
+    }
+
+    // Seed V2 Patient Profiles (1 Solo Patient SELF + 1 FAMILY profile, unlinked by default)
+    await client.query(
+      `INSERT INTO patient_profiles (
+         owner_user_id, patient_code, relationship, full_name, age, sex, phone, address, caregiver_contact
+       )
+       VALUES
+         ($1, 'MFR-PAT-1001', 'SELF', 'Aarav Mehta', 34, 'M', '+919876543211', '14 Residency Road, Bengaluru', '+919876543212'),
+         ($1, 'MFR-FAM-1002', 'FAMILY', 'Lakshmi Mehta', 64, 'F', NULL, '14 Residency Road, Bengaluru', '+919876543212')
+       ON CONFLICT (patient_code) DO UPDATE
+         SET owner_user_id = EXCLUDED.owner_user_id,
+             full_name = EXCLUDED.full_name,
+             updated_at = NOW()`,
+      [patient.user_id]
+    );
 
     await client.query(
       `INSERT INTO caregiver_links (patient_id, caregiver_id, status)
@@ -411,19 +943,6 @@ async function seedDatabase({ reset = true } = {}) {
     const townSquareId = pharmRes.rows[0].pharmacy_id;
     const campusCareId = pharmRes.rows[1].pharmacy_id;
     const sunrisePendingId = pharmRes.rows[2].pharmacy_id;
-
-    const medicineRows = [];
-    for (const [brand, salt, form, strength, mfg] of MEDICINES_SEED) {
-      const mRes = await client.query(
-        `INSERT INTO medicines (brand_name, generic_salt, dosage_form, strength, manufacturer)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (brand_name, strength, dosage_form) DO UPDATE
-           SET generic_salt = EXCLUDED.generic_salt
-         RETURNING medicine_id, brand_name, generic_salt`,
-        [brand, salt, form, strength, mfg]
-      );
-      medicineRows.push(mRes.rows[0]);
-    }
 
     const futureDate = (daysAhead) => {
       const d = new Date(Date.now() + daysAhead * 86400000);

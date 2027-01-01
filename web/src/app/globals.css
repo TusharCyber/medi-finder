@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  --clinical-bg: #f2f6f7;
+  --clinical-card: #ffffff;
+  --clinical-primary: #0a4f46;
+  --clinical-accent: #e06d53;
+  --clinical-mint: #e6f2ee;
+  --clinical-ink: #0f172a;
+}
+
+body {
+  background-color: var(--clinical-bg);
+  color: var(--clinical-ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}
